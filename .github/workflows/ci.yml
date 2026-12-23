@@ -22,9 +22,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Test with the Bun the server image uses, so an update to it is really tested.
+      - id: bun
+        run: |
+          version=$(sed -nE 's/^FROM oven\/bun:([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' packages/sync/Dockerfile | head -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5 # the same as in packages/sync/Dockerfile
+          bun-version: ${{ steps.bun.outputs.version }}
       - run: bun install --frozen-lockfile
       # Run every check even if an earlier one fails, to see all the problems at once.
       - run: bun run lint
