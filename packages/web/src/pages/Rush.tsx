@@ -12,6 +12,7 @@ import {
   type RushState,
 } from '@app/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearClimbRun, loadClimbRun, saveClimbRun } from '../climb-run.ts';
 import { Nav } from '../components/Nav.tsx';
 import { PastPuzzleGrid, PastPuzzleStrip, type PastPuzzle } from '../components/PastPuzzles.tsx';
 import { PuzzleBoard, usePuzzle } from '../components/PuzzleBoard.tsx';
@@ -33,26 +34,46 @@ type RunResult = { best: number; isBest: boolean };
 /** The last finished run, so its puzzles are still there after trying one again on its own page. */
 let lastRun: { run: RushState; past: PastPuzzle[]; result: RunResult | null } | null = null;
 
-export function Rush() {
+export function Rush({ profileId }: { profileId: string }) {
   const service = usePuzzleService();
+  /** The run left unfinished last time: opening the page continues it. */
+  const [resumed] = useState(() => loadClimbRun(profileId, Date.now()));
   const [count, setCount] = useState<number | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [run, setRun] = useState<RushState | null>(lastRun?.run ?? null);
+  const [run, setRun] = useState<RushState | null>(resumed?.run ?? lastRun?.run ?? null);
   /** Puzzles answered this run, in order. */
-  const [past, setPast] = useState<PastPuzzle[]>(lastRun?.past ?? []);
+  const [past, setPast] = useState<PastPuzzle[]>(resumed?.past ?? lastRun?.past ?? []);
   /** A past puzzle open on the board. The run, and its clock, carry on. */
   const [open, setOpen] = useState<Puzzle | null>(null);
-  const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
+  const [puzzle, setPuzzle] = useState<Puzzle | null>(resumed?.puzzle ?? null);
   const [now, setNow] = useState(Date.now());
-  const [result, setResult] = useState<RunResult | null>(lastRun?.result ?? null);
+  const [result, setResult] = useState<RunResult | null>(resumed ? null : (lastRun?.result ?? null));
   const [error, setError] = useState<string | null>(null);
   const prefetched = useRef<Promise<Puzzle> | null>(null);
-  const used = useRef<string[]>([]);
+  const used = useRef<string[]>(resumed ? [...resumed.past.map((p) => p.puzzle.id), resumed.puzzle.id] : []);
+  /** False once the player has left, so nothing still under way touches the paused run. */
+  const here = useRef(true);
   const runRef = useRef<RushState | null>(null);
   runRef.current = run;
   useEffect(() => {
     if (run?.over) lastRun = { run, past, result };
   }, [run, past, result]);
+
+  // Keep an unfinished run up to date, and note the time when the player leaves. A phone may close
+  // a hidden page without another word, so hiding it counts too.
+  useEffect(() => {
+    if (run?.over) clearClimbRun(profileId);
+    if (!run || run.over || !puzzle) return;
+    const save = () => saveClimbRun(profileId, { run, past, puzzle }, Date.now());
+    save();
+    document.addEventListener('visibilitychange', save);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', save);
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, [profileId, run, past, puzzle]);
 
   const loadStats = useCallback(() => service.rushStats().then(setStats, (e: unknown) => setError(String(e))), [service]);
   useEffect(() => {
@@ -71,6 +92,7 @@ export function Rush() {
 
   const finish = useCallback(
     async (final: RushState) => {
+      clearClimbRun(profileId);
       setRun(final);
       setPuzzle(null);
       try {
@@ -80,7 +102,7 @@ export function Rush() {
       }
       void loadStats();
     },
-    [service, loadStats],
+    [service, loadStats, profileId],
   );
 
   async function start(mode: RushMode) {
@@ -117,32 +139,51 @@ export function Rush() {
     return () => clearInterval(id);
   }, [ticking, finish]);
 
-  const onFinish = useCallback(
-    (solved: boolean) => {
-      const cur = runRef.current;
-      if (!cur || cur.over || !puzzle) return;
-      void service.recordAttempt({ puzzleId: puzzle.id, mode: 'rush', solved }).catch(() => {});
-      const next = rushAnswer(cur, puzzle.id, solved, Date.now());
-      setRun(next);
-      if (next.index > cur.index) setPast((p) => [...p, { puzzle, solved }]);
-      if (next.over) {
-        setTimeout(() => void finish(next), NEXT_DELAY_WRONG);
-        return;
-      }
-      setTimeout(async () => {
-        if (runRef.current?.over) return;
-        try {
-          const p = await (prefetched.current ?? fetchFor(next.index));
-          prefetched.current = fetchFor(next.index + 1);
+  /** Puts the next puzzle on the board. Does nothing once the run is over or the player has left. */
+  const advance = useCallback(
+    (state: RushState) => {
+      if (!here.current || runRef.current?.over) return;
+      (prefetched.current ?? fetchFor(state.index)).then(
+        (p) => {
+          if (!here.current) return;
+          prefetched.current = fetchFor(state.index + 1);
           setPuzzle(p);
-        } catch (e) {
+        },
+        (e: unknown) => {
+          if (!here.current) return;
           setError(e instanceof Error ? e.message : String(e));
-          void finish(rushQuit(next));
-        }
-      }, solved ? NEXT_DELAY_SOLVED : NEXT_DELAY_WRONG);
+          void finish(rushQuit(state));
+        },
+      );
     },
-    [puzzle, service, finish, fetchFor],
+    [fetchFor, finish],
   );
+
+  // A run left between two puzzles continues with the next one.
+  const resumedRun = useRef(resumed);
+  useEffect(() => {
+    here.current = true;
+    const state = resumedRun.current;
+    resumedRun.current = null;
+    if (state && state.past.at(-1)?.puzzle.id === state.puzzle.id) advance(state.run);
+    return () => {
+      here.current = false;
+    };
+  }, [advance]);
+
+  function onFinish(solved: boolean) {
+    const cur = runRef.current;
+    if (!cur || cur.over || !puzzle) return;
+    void service.recordAttempt({ puzzleId: puzzle.id, mode: 'rush', solved }).catch(() => {});
+    const next = rushAnswer(cur, puzzle.id, solved, Date.now());
+    setRun(next);
+    if (next.index > cur.index) setPast((p) => [...p, { puzzle, solved }]);
+    if (next.over) {
+      setTimeout(() => void finish(next), NEXT_DELAY_WRONG);
+      return;
+    }
+    setTimeout(() => advance(next), solved ? NEXT_DELAY_SOLVED : NEXT_DELAY_WRONG);
+  }
 
   const controller = usePuzzle(run && !run.over ? puzzle : null, onFinish);
 
@@ -263,7 +304,7 @@ export function Rush() {
       {!run?.over && (
         <header className="rush-intro">
           <h1>Climb</h1>
-          <p>Puzzles start easy and get harder. Three misses end the run.</p>
+          <p>Puzzles start easy and get harder. Three misses end the run. If you leave during a run, it waits for you here.</p>
         </header>
       )}
       {run?.over && (

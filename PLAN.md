@@ -351,6 +351,8 @@ As built:
 
 **Automatic deploys (2026-12-23).** CI has two checks: `check` (code) and `website` (builds the server image and runs `tests/browser` against it, with a few test puzzles instead of the real file). Merging to `main` deploys to Fly once both pass, then checks that the live site answers. The real puzzle file is a GitHub release, pinned by its checksum in the workflow; the Fly token belongs to the `production` environment, which only `main` can use.
 
+**Documents, light mode and small features (2026-12-23).** About and Privacy are set as formal documents; the policy's text lives in `core/src/privacy.ts` as numbered sections with optional term lists. Light mode is a mid-gray page with paler panels and fields (dark stays the default, whatever the system uses). The openings browser is one plain list you open level by level, not a tree. Leaving a Climb run pauses it: `web/src/climb-run.ts` keeps it in the browser, per profile, and opening Climb continues it with the clock where it was. Saved items export as PGN (`core/src/saved-pgn.ts`), one at a time or all together.
+
 ## 7. Accounts, players and following (planning, 2026-12-23)
 
 **Accounts are our own, separate from chess.com.** Chess.com has no public sign-in for other apps, and an account here holds things chess.com doesn't have: puzzle rating, saved lines, followed players and settings. The chess.com username is a profile field. It's checked to exist but not proven to be yours.

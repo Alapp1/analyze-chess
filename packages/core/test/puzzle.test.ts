@@ -11,7 +11,7 @@ import {
   type Puzzle,
   type PuzzleAttempt,
 } from '../src/puzzle.ts';
-import { RUSH_STRIKES, rushAnswer, rushQuit, rushTargetRating, rushTick, rushTimeLeft, startRush } from '../src/rush.ts';
+import { RUSH_STRIKES, rushAnswer, rushQuit, rushResume, rushTargetRating, rushTick, rushTimeLeft, startRush } from '../src/rush.ts';
 
 const puzzle = (fen: string, moves: string[], rating = 1500): Puzzle => ({ id: 'p', fen, moves, rating, rd: 80, popularity: 90, plays: 1000, themes: [] });
 
@@ -170,6 +170,13 @@ describe('rush', () => {
     const s = startRush('survival', 0);
     expect(rushTimeLeft(s, 10_000_000)).toBeNull();
     expect(rushTick(s, 10_000_000).over).toBe(false);
+  });
+
+  test('time away from a run does not count', () => {
+    const s = startRush('3min', 1000);
+    const back = rushResume(s, 61_000, 5_000_000); // left with 2 minutes to go
+    expect(rushTimeLeft(back, 5_000_000)).toBe(120_000);
+    expect(rushTimeLeft(rushResume(s, 61_000, 50_000), 61_000)).toBe(120_000); // a clock set back adds no time
   });
 
   test('quitting ends the run', () => {

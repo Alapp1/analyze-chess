@@ -1,7 +1,8 @@
-import { playLine, savedEndFen, type SavedItem } from '@app/core';
+import { pgnFileName, playLine, savedEndFen, savedItemsToPgn, savedToPgn, type SavedItem } from '@app/core';
 import { useEffect, useMemo, useState } from 'react';
 import { MiniBoard } from '../components/MiniBoard.tsx';
 import { Nav } from '../components/Nav.tsx';
+import { downloadText } from '../download.ts';
 import { Link, navigate } from '../router.tsx';
 import { useSavedService } from '../service.ts';
 import { formatWhen, lineText } from '../viewmodel.ts';
@@ -36,7 +37,14 @@ export function Saved() {
   return (
     <main className="saved">
       <Nav active="saved">
-        {items && items.length > 0 && <input className="search" placeholder="Search saved…" value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {items && items.length > 0 && (
+          <>
+            <input className="search" placeholder="Search saved…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button onClick={() => downloadText('postgambit-saved.pgn', savedItemsToPgn(shown!))} disabled={!shown?.length} title="Download these as one PGN file">
+              {query.trim() ? `Export ${shown!.length}` : 'Export all'}
+            </button>
+          </>
+        )}
       </Nav>
       {error && <p className="error">{error}</p>}
       {!items && !error && <p className="muted">Loading…</p>}
@@ -70,6 +78,16 @@ export function Saved() {
                     </span>
                   )}
                   <span>Updated {formatWhen(item.updatedAt, now)}</span>
+                  <button
+                    className="link"
+                    title="Download as a PGN file"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      downloadText(pgnFileName(item.name), savedToPgn(item));
+                    }}
+                  >
+                    Export PGN
+                  </button>
                   <button
                     className="link"
                     onClick={(e) => {

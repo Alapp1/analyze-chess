@@ -1,11 +1,13 @@
-// The privacy policy, shown by the app and by the sync service's pages. Keep it true: when what
-// the app stores or sends changes, change this too.
+// The privacy policy, shown by the app and the website. Keep it true: when what the app stores or
+// sends changes, change this too.
 
 import { APP_TITLE } from './app.ts';
 
 export interface PolicySection {
   title: string;
   paragraphs: string[];
+  /** Listed after the paragraphs: what it is, and the details. */
+  items?: { term: string; text: string }[];
 }
 
 export const PRIVACY_UPDATED = 'December 23, 2026';
@@ -15,49 +17,109 @@ export const CONTACT = { name: 'Aiden Lapp', email: 'lappaiden@gmail.com' };
 
 export const PRIVACY_POLICY: PolicySection[] = [
   {
-    title: 'The short version',
+    title: 'Introduction',
     paragraphs: [
-      `${APP_TITLE} is run by ${CONTACT.name}. Questions about your data: ${CONTACT.email}.`,
-      'The app comes in two forms: a website, and an app you run on your own computer. You can use either without an account. There are no ads, no analytics and no tracking, and your data is not sold.',
+      `This Privacy Policy explains what information ${APP_TITLE} collects, how it is used, and the choices available to you. ${APP_TITLE} is operated by ${CONTACT.name} (“we”, “us”).`,
+      `It covers the ${APP_TITLE} website, user accounts, and the ${APP_TITLE} application that you can install on your own computer (the “local application”). Both can be used without an account.`,
+      'We do not sell personal information, display advertising, or use analytics or tracking technologies.',
     ],
   },
   {
-    title: 'The website',
-    paragraphs: [
-      'Without an account, the website stores your chess.com username, settings, puzzle and Climb results, saved positions and notes, and the players you follow on its server. A cookie with a random number ties them to your browser; nothing else says who you are. They are deleted after 90 days without a visit, or moved into your account if you create one and choose to.',
-      'Games are analyzed in your browser, not on the server. Finished analyses and games you paste in are kept in your browser’s storage and never sent. Clearing the site’s data in your browser deletes them.',
-      'The server keeps copies of games and profiles it has fetched from Chess.com, and of opening statistics from Lichess, for everyone’s use. It uses your IP address in memory to limit how fast anyone can send requests. The website runs on Fly.io, which handles all its traffic.',
+    title: 'Information We Collect',
+    paragraphs: ['The information we store depends on how you use the service.'],
+    items: [
+      {
+        term: 'Use without an account',
+        text: 'Your Chess.com username, settings, puzzle and Climb results, saved positions and notes, and the players you follow. These are linked to your browser by a random identifier in a cookie, not to your name or email address.',
+      },
+      {
+        term: 'Account information',
+        text: 'Your email address, your name if you provide one, and your sign-in credentials: a hashed password, passkey public keys, or encrypted two-factor authentication secrets. If you sign in with Google, we receive and store your Google account identifier, name, email address, profile picture and the sign-in tokens issued by Google.',
+      },
+      {
+        term: 'Account content',
+        text: 'The same settings, results, saved items and followed players listed above, stored with your account so that they are available on each device you use.',
+      },
+      {
+        term: 'Session information',
+        text: 'For each signed-in browser or device, the time of sign-in, the IP address, and the browser or application name.',
+      },
+      {
+        term: 'Technical information',
+        text: 'IP addresses are held temporarily in memory to limit the rate of requests and protect the service from abuse.',
+      },
     ],
   },
   {
-    title: 'The app on your computer',
+    title: 'Information Stored on Your Device',
     paragraphs: [
-      'Without an account, all your data stays on your computer. Your chess.com username, settings, puzzle history, saved positions and notes, the players you follow, downloaded games and profiles, and all game analysis are stored in the app’s data folder. Deleting that folder deletes them.',
+      'On the website, games are analyzed in your browser. Completed analyses, games you import, your theme preference and any unfinished Climb run are kept in your browser’s storage and are not sent to us. You can delete them by clearing the site’s data in your browser.',
+      'When you use the local application without an account, all of your data remains on your computer, in the application’s data folder. Deleting that folder deletes the data.',
     ],
   },
   {
-    title: 'What is requested from other sites',
+    title: 'How We Use Information',
     paragraphs: [
-      'Chess.com: the app or the website asks its public API for the games and profiles of your username, the players you look up and the players you follow. Profile pictures load in your browser from Chess.com’s image servers.',
-      'Lichess: when you use the opening explorer or ask for a main line, it is asked about the position on the board. If you install the puzzles on your computer, the app downloads the puzzle database once.',
-      'These services see the IP address of whatever asks them: your computer when you run the app yourself or see a profile picture, the website’s server otherwise. Their own privacy policies apply.',
+      'We use the information described above only to provide the service: to show your games and progress, to synchronize your data between devices, to authenticate you, and to keep the service secure.',
+      'We use your email address to verify your account, to reset your password, and to confirm account deletion. We do not send marketing email.',
     ],
   },
   {
-    title: 'If you create an account',
+    title: 'Cookies',
     paragraphs: [
-      'The server stores your email address, your name if you give one, and what you use to sign in: a hashed password, passkey public keys, or encrypted two-factor secrets. If you sign in with Google, it stores your Google account ID, name, email, picture and the sign-in tokens Google issues.',
-      'For each signed-in browser or device it can store the sign-in time, IP address and browser or app name. A cookie keeps you signed in.',
-      'It stores your settings (including your chess.com username), puzzle and Climb results, saved positions and notes, and the players you follow, for the website and any app you connect. Analyses are not stored there.',
-      'Your email address is used to confirm your account, reset your password and tell you when the account is deleted, not for marketing. Resend delivers these emails, so it receives your address and the message.',
+      'The website uses only the cookies it needs to work: one that identifies your browser when you use the site without an account, and those that sign you in and keep you signed in. It does not use advertising or third-party tracking cookies.',
     ],
   },
   {
-    title: 'Keeping and deleting data',
-    paragraphs: [
-      'This data is kept while your account exists. When you delete a saved item or unfollow a player, the service keeps the record, marked as deleted, so your other devices learn about it.',
-      'You can delete your account on its page (Settings, then Manage account). That removes the account, how you sign in, and everything stored with it. Backups of the server are kept for about a week, so deleted data is gone from them within two weeks. What is saved in your browser or by the app on your computer stays there until you delete it.',
-      `To ask what is stored about you, or to have it corrected or deleted, write to ${CONTACT.email}.`,
+    title: 'Service Providers and Third Parties',
+    paragraphs: ['We share information only as needed to operate the service, with the following parties. Their own privacy policies apply to their handling of it.'],
+    items: [
+      { term: 'Fly.io', text: 'Hosts the website and its database, and processes all traffic to it. Our server is located in the United States.' },
+      { term: 'Resend', text: 'Delivers account email, and receives your email address and the content of each message.' },
+      { term: 'Google', text: 'Authenticates you, if you choose to sign in with Google.' },
+      {
+        term: 'Chess.com',
+        text: 'Provides public games and profiles for your username and the players you look up or follow. Requests come from our server, or from your computer when you use the local application. Profile pictures are loaded by your browser directly from Chess.com, which therefore receives your IP address.',
+      },
+      {
+        term: 'Lichess',
+        text: 'Provides opening statistics for positions you view in the opening explorer. Requests come from our server, or from your computer when you use the local application, which also downloads the puzzle database from Lichess if you install it.',
+      },
     ],
+  },
+  {
+    title: 'Data Retention',
+    paragraphs: [
+      'Data from use without an account is deleted after 90 days without a visit, or moved into your account if you create one and choose to transfer it. Account data is kept for as long as the account exists.',
+      'When you delete a saved item or unfollow a player, a record marked as deleted is kept so that your other devices can apply the change. Backups are kept for approximately one week, and deleted data is removed from them within two weeks.',
+      'Public games and profiles from Chess.com, and opening statistics from Lichess, are cached on our server for the use of all visitors.',
+    ],
+  },
+  {
+    title: 'Your Choices and Rights',
+    paragraphs: [
+      'You can delete your account at any time under Settings, then Manage account. This removes the account, its sign-in credentials and all content stored with it. Data stored in your browser or by the local application remains until you delete it there.',
+      `You may also ask for a copy of the information we hold about you, or ask us to correct or delete it, by writing to ${CONTACT.email}. Depending on where you live, you may have further rights under data protection law.`,
+    ],
+  },
+  {
+    title: 'Security',
+    paragraphs: [
+      'Connections to the website are encrypted, passwords are stored only in hashed form, and two-factor authentication and passkeys are available. No method of transmission or storage is completely secure, and we cannot guarantee absolute security.',
+    ],
+  },
+  {
+    title: 'Children',
+    paragraphs: [
+      `${APP_TITLE} is not directed to children under 13, and we do not knowingly collect personal information from them. If you believe a child has provided us with personal information, contact us and we will delete it.`,
+    ],
+  },
+  {
+    title: 'Changes to This Policy',
+    paragraphs: ['We may update this policy as the service changes. The current version is always available on this page, with the date it was last updated.'],
+  },
+  {
+    title: 'Contact',
+    paragraphs: [`Questions and requests about this policy or your information can be sent to ${CONTACT.name} at ${CONTACT.email}.`],
   },
 ];

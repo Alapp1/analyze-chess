@@ -10,7 +10,7 @@ Reviews of your chess.com games and endless puzzles, powered by Stockfish. Free,
 - **Players:** look up any chess.com player and review their games, follow players (a feed of their latest games), and see your record against recent opponents.
 - **Explore:** a free board with live engine analysis. Play out any line and save it.
 - **Puzzles:** Lichess puzzles (500,000 on the website, 6 million when you run it yourself) with a Glicko-2 rating, plus Climb, a scored run against the clock or without one.
-- **Saved:** positions and lines from your games or Explore, with notes.
+- **Saved:** positions and lines from your games or Explore, with notes. Export them as PGN.
 - **Accounts (optional):** sign in with email and password, Google or a passkey (with optional two-factor) to sync puzzles, saved lines, follows and settings across devices. Or use it as a guest; in the local app your data stays on your computer.
 
 ## Run it yourself
@@ -72,7 +72,7 @@ On first run, choose "Continue without an account" and enter your chess.com user
 
 Every pull request gets two checks (`.github/workflows/ci.yml`): `check` runs the linter, type check, unit tests and build, and `website` builds the server image and uses it in a browser. Merging to `main` deploys the website once both pass. The Stockfish tests only run locally, since results depend on the Stockfish version.
 
-Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync, see `DEPLOY.md`). `scope.md` describes the goals and `PLAN.md` the design.
+Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync; its start-up settings are listed in `packages/sync/src/main.ts`). `scope.md` describes the goals and `PLAN.md` the design.
 
 ## License
 

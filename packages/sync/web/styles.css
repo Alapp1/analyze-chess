@@ -3,18 +3,19 @@
  * one place. The colors are copies: keep them in step. The app passes its theme along (index.html).
  */
 :root {
-  --bg: light-dark(oklch(0.985 0 0), oklch(0.17 0 0));
-  --panel-2: light-dark(oklch(0.93 0 0), oklch(0.255 0 0));
-  --active: light-dark(oklch(0.87 0 0), oklch(0.33 0 0));
-  --line: light-dark(oklch(0.87 0 0), oklch(0.29 0 0));
+  --bg: light-dark(oklch(0.845 0 0), oklch(0.17 0 0));
+  --field: light-dark(oklch(0.965 0 0), oklch(0.17 0 0));
+  --panel-2: light-dark(oklch(0.795 0 0), oklch(0.255 0 0));
+  --active: light-dark(oklch(0.73 0 0), oklch(0.33 0 0));
+  --line: light-dark(oklch(0.71 0 0), oklch(0.29 0 0));
   --text: light-dark(oklch(0.2 0 0), oklch(0.955 0 0));
-  --muted: light-dark(oklch(0.45 0 0), oklch(0.78 0 0));
+  --muted: light-dark(oklch(0.37 0 0), oklch(0.78 0 0));
   --accent: #e9b562;
   --accent-hover: light-dark(#dda345, #f3c67c);
   --on-accent: #1f1608;
-  --focus: light-dark(#1f6fb2, #82b8e8);
-  --win: light-dark(#3d7a12, #97cc5c);
-  --loss: light-dark(#c2311f, #ff8272);
+  --focus: light-dark(#17588f, #82b8e8);
+  --win: light-dark(#254f07, #97cc5c);
+  --loss: light-dark(#861a0f, #ff8272);
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
@@ -53,7 +54,7 @@ footer { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: auto; paddin
 .section > button { align-self: flex-start; }
 
 form { display: flex; flex-direction: column; gap: 10px; }
-input:not([type='checkbox']) { width: 100%; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font: inherit; }
+input:not([type='checkbox']) { width: 100%; min-width: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font: inherit; }
 input::placeholder { color: var(--muted); opacity: 1; }
 button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 9px 14px; font: inherit; cursor: pointer; transition: background-color 0.12s, border-color 0.12s; }
 button:hover:not(:disabled) { background: var(--active); }

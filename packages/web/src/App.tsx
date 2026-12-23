@@ -75,7 +75,7 @@ function Page({ session, setSession }: { session: Session | null; setSession: (s
   const review = path.match(/^\/puzzles\/review\/([A-Za-z0-9]+)$/);
   if (review) return <Puzzles key={review[1]} reviewId={review[1]} />;
   if (path === '/puzzles') return <Puzzles />;
-  if (path === '/climb' || path === '/rush') return <Rush />;
+  if (path === '/climb' || path === '/rush') return <Rush key={session.profile.id} profileId={session.profile.id} />;
   if (path === '/saved') return <Saved />;
   if (path === '/explore') return <Explore />;
   if (path === '/openings') return <Openings />;

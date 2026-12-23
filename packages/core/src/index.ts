@@ -17,6 +17,7 @@ export * from './moves.ts';
 export * from './glicko2.ts';
 export * from './puzzle.ts';
 export * from './rush.ts';
+export * from './saved-pgn.ts';
 export * from './saved.ts';
 export * from './openings.ts';
 export * from './players.ts';
