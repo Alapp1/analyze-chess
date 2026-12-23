@@ -70,7 +70,7 @@ On first run, choose "Continue without an account" and enter your chess.com user
 | `bun run build-book` | Rebuild the opening data |
 | `bun run calibrate-accuracy` | Fit the accuracy formula to chess.com's numbers |
 
-Every pull request gets two checks (`.github/workflows/ci.yml`): `check` runs the linter, type check, unit tests and build, and `website` builds the server image and uses it in a browser. Merging to `main` deploys the website once both pass. The Stockfish tests only run locally, since results depend on the Stockfish version.
+Every pull request gets two checks (`.github/workflows/ci.yml`): `lint-and-test` runs the linter, type check, unit tests and build, and `browser-test` builds the server image and uses it in a browser. Merging to `main` deploys the website once both pass. The Stockfish tests only run locally, since results depend on the Stockfish version.
 
 Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync; its start-up settings are listed in `packages/sync/src/main.ts`). `scope.md` describes the goals and `PLAN.md` the design.
 
