@@ -79,7 +79,7 @@ describe('saved API', () => {
     const store = new AppStore(db);
     const scheduler = new AnalysisScheduler({ engine: new FakeEngine(), cache, isBook: NO_BOOK }, { nodes: 1, multiPv: 1 });
     const source = { recentGames: async () => [], months: async () => [], monthGames: async () => [] };
-    const s = startServer(new LocalReviewService({ source, scheduler, cache, store }), { port: 0, saved: new LocalSavedService(store) });
+    const s = startServer(new LocalReviewService({ source, scheduler, store }), { port: 0, saved: new LocalSavedService(store) });
     base = `http://127.0.0.1:${s.server.port}`;
     stop = s.stop;
   });

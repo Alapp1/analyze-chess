@@ -5,11 +5,10 @@ import {
   type PlayedMove,
   type Puzzle,
   type PuzzleState,
-  turnOf,
   type Color,
 } from '@app/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PuzzleFeedback } from '../puzzle-viewmodel.ts';
+import { puzzlePlayer, type PuzzleFeedback } from '../puzzle-viewmodel.ts';
 import { Board, type Arrow } from './Board.tsx';
 
 const SETUP_DELAY = 500;
@@ -104,8 +103,7 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (solved: boolean) => 
   const fen = shown?.fenAfter ?? puzzle?.fen ?? null;
   const lastMove: [string, string] | undefined = shown ? [shown.uci.slice(0, 2), shown.uci.slice(2, 4)] : undefined;
 
-  // The solver is the side NOT to move in the puzzle's starting FEN (the opponent moves first).
-  const player: Color = puzzle ? (turnOf(puzzle.fen) === 'white' ? 'black' : 'white') : 'white';
+  const player: Color = puzzle ? puzzlePlayer(puzzle) : 'white';
   /** From-square of the move the player needs next (for a hint), while it's their turn. */
   const hintSquare = state && feedback === 'your-move' ? (state.puzzle.moves[state.next]?.slice(0, 2) ?? null) : null;
   return { state, feedback, showSolution, showingSolution, onMove, fen, lastMove, player, hintSquare } satisfies PuzzleController & Record<string, unknown>;

@@ -55,16 +55,16 @@ function createPersonalTables(db: Database): void {
  */
 export class AppStore {
   private db: Database;
+  private summaries: GameSummaries;
 
   /** `personal` is the active profile's database; `shared` holds caches (defaults to the same database). */
   constructor(
     personal: Database,
-    private shared: Database = personal,
+    shared: Database = personal,
   ) {
     this.db = personal;
     createPersonalTables(personal);
-    shared.run(`CREATE TABLE IF NOT EXISTS game_summary (
-      id TEXT PRIMARY KEY, end_time INTEGER NOT NULL, json TEXT NOT NULL)`);
+    this.summaries = new GameSummaries(shared);
   }
 
   /** Called after every local change to personal data (the sync client listens). */
@@ -308,14 +308,53 @@ export class AppStore {
   }
 
   putGames(games: GameSummary[]): void {
-    const stmt = this.shared.query('INSERT OR REPLACE INTO game_summary (id, end_time, json) VALUES (?, ?, ?)');
-    this.shared.transaction(() => {
+    this.summaries.putGames(games);
+  }
+
+  getGame(id: string): GameSummary | null {
+    return this.summaries.getGame(id);
+  }
+}
+
+/** What the review service needs from a store. */
+export type ReviewStore = Pick<AppStore, 'getSettings' | 'saveSettings' | 'putGames' | 'getGame'>;
+
+/** One person's data as the services use it: a local profile (AppStore), or an account on the website. */
+export type PersonalStore = ReviewStore &
+  Pick<
+    AppStore,
+    | 'followedPlayers'
+    | 'getFollowed'
+    | 'putFollowed'
+    | 'getMeta'
+    | 'setMeta'
+    | 'addAttempt'
+    | 'attempts'
+    | 'attemptedPuzzleIds'
+    | 'savedItems'
+    | 'getSavedItem'
+    | 'putSavedItem'
+    | 'addRushRun'
+    | 'rushRuns'
+    | 'bestRushScore'
+  >;
+
+/** Games seen in lists, so they can be opened by id. A cache: chess.com has them all. */
+export class GameSummaries {
+  constructor(private db: Database) {
+    db.run(`CREATE TABLE IF NOT EXISTS game_summary (
+      id TEXT PRIMARY KEY, end_time INTEGER NOT NULL, json TEXT NOT NULL)`);
+  }
+
+  putGames(games: GameSummary[]): void {
+    const stmt = this.db.query('INSERT OR REPLACE INTO game_summary (id, end_time, json) VALUES (?, ?, ?)');
+    this.db.transaction(() => {
       for (const g of games) stmt.run(g.id, g.endTime, JSON.stringify(g));
     })();
   }
 
   getGame(id: string): GameSummary | null {
-    const row = this.shared.query<{ json: string }, [string]>('SELECT json FROM game_summary WHERE id = ?').get(id);
+    const row = this.db.query<{ json: string }, [string]>('SELECT json FROM game_summary WHERE id = ?').get(id);
     return row ? (JSON.parse(row.json) as GameSummary) : null;
   }
 }
@@ -340,5 +379,17 @@ export class HttpCache {
 
   put(url: string, json: unknown, fetchedAt: number): void {
     this.db.query('INSERT OR REPLACE INTO http_cache (url, json, fetched_at) VALUES (?, ?, ?)').run(url, JSON.stringify(json), fetchedAt);
+  }
+  /**
+   * Keeps the cache database under `maxBytes`: drops the entries fetched longest ago, and the game
+   * summaries written longest ago with them (each rewrite gives a row a new, higher rowid).
+   */
+  prune(maxBytes: number): void {
+    const pragma = (name: string) => Object.values(this.db.query<Record<string, number>, []>(`PRAGMA ${name}`).get()!)[0]!;
+    const used = () => (pragma('page_count') - pragma('freelist_count')) * pragma('page_size');
+    for (let i = 0; i < 40 && used() > maxBytes; i++) {
+      this.db.run('DELETE FROM http_cache WHERE url IN (SELECT url FROM http_cache ORDER BY fetched_at LIMIT (SELECT count(*) / 10 + 1 FROM http_cache))');
+      this.db.run('DELETE FROM game_summary WHERE rowid IN (SELECT rowid FROM game_summary ORDER BY rowid LIMIT (SELECT count(*) / 10 + 1 FROM game_summary))');
+    }
   }
 }

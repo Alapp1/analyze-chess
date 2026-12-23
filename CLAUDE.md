@@ -25,3 +25,22 @@ Never run git or gh commands that change state. The user does all commits, stagi
   - `bun run calibrate-accuracy [--analyze N]`: compare our accuracy with chess.com's on your games and search for the best-fitting formula settings
   - `bun run build-book`: regenerate `packages/server/data/openings.json` (opening names and book positions) and `theory.json` (every named line with its moves, and the theory moves per position) from the Lichess openings
 - Bump `ANALYSIS_VERSION` in `core/src/analyze.ts` whenever labeling or accuracy logic changes, so cached game results are recomputed.
+
+## Visual design
+Before building new UI, state the direction in 3 lines: who uses it, the one
+primary action, and the visual idea. Then follow it.
+
+Avoid:
+- Purple/indigo gradients, gradient text, glows, glassmorphism
+- Cream background + serif headings + terracotta accent
+- Centered hero, then a row of three icon cards
+- Wrapping everything in rounded, shadowed cards, or nesting cards
+- Tiny uppercase labels above every heading, pill badges everywhere
+- Emoji as icons, or an icon next to every heading
+- Fade-in or hover-lift animation on everything
+- Filler copy ("Seamlessly elevate your workflow") and invented stats or testimonials
+
+Instead:
+- Build hierarchy with size, weight and spacing before boxes and color
+- Vary spacing: tight within groups, loose between them
+- Use realistic content, including long names and empty states

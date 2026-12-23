@@ -28,8 +28,8 @@ describe('knight arrows', () => {
 });
 
 describe('puzzleRecordText', () => {
-  test('rated record with a percentage, plus Rush when there is any', () => {
-    expect(puzzleRecordText({ attempts: 3, solved: 2, rushAttempts: 34, rushSolved: 31 })).toBe('2 of 3 rated solved (67%) · Rush: 31 of 34');
+  test('rated record with a percentage, plus Climb when there is any', () => {
+    expect(puzzleRecordText({ attempts: 3, solved: 2, rushAttempts: 34, rushSolved: 31 })).toBe('2 of 3 rated solved (67%) · Climb: 31 of 34');
     expect(puzzleRecordText({ attempts: 0, solved: 0, rushAttempts: 0, rushSolved: 0 })).toBe('No rated puzzles yet');
     expect(puzzleRecordText({ attempts: 4, solved: 4, rushAttempts: 0, rushSolved: 0 })).toBe('4 of 4 rated solved (100%)');
   });
@@ -82,7 +82,14 @@ describe('lineStartsWith', () => {
   });
 });
 
-import { formatGames, resultShares } from '../src/viewmodel.ts';
+import { formatGames, mainLineStart, resultShares } from '../src/viewmodel.ts';
+
+test('the main line follows your moves and replaces only an earlier main line', () => {
+  expect(mainLineStart(5, 0, null)).toBe(5); // the Italian, opened at its start
+  expect(mainLineStart(0, 0, null)).toBe(0);
+  expect(mainLineStart(20, 0, 5)).toBe(5); // pressed again
+  expect(mainLineStart(20, 8, 5)).toBe(8);
+});
 
 describe('explorer display', () => {
   test('game counts', () => {

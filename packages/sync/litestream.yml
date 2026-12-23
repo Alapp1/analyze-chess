@@ -1,0 +1,15 @@
+# Continuous backup of the sync database to Fly's storage (Tigris). `fly storage create` sets
+# BUCKET_NAME and the keys. The endpoint must be given here, not only through AWS_ENDPOINT_URL_S3,
+# or Litestream doesn't recognize Tigris.
+snapshot:
+  interval: 24h
+  retention: 168h # a week; the privacy policy says how long backups last
+
+dbs:
+  - path: ${SYNC_DB_PATH}
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: sync
+      endpoint: fly.storage.tigris.dev
+      region: auto

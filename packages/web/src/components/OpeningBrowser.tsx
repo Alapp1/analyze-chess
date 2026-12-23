@@ -1,38 +1,31 @@
-import { buildOpeningTree, INITIAL_FEN, playSan, POPULAR_OPENINGS, searchOpeningLines, type OpeningTheory, type OpeningTreeNode } from '@app/core';
-import { useMemo, useState, type ReactNode } from 'react';
-import { lineText } from '../viewmodel.ts';
-
-/** Numbered move text for a SAN string ("1. e4 c5 2. Nf3 …"). */
-function movesText(sans: string): string {
-  try {
-    return lineText(playSan(INITIAL_FEN, sans.split(' ')));
-  } catch {
-    return sans;
-  }
-}
+import { buildOpeningTree, POPULAR_OPENINGS, searchOpeningLines, type OpeningTheory, type OpeningTreeNode } from '@app/core';
+import { memo, useMemo, useState, type ReactNode } from 'react';
+import { numberedMoves } from '../viewmodel.ts';
 
 /**
  * Every named line in the opening data: search by name, moves or ECO code, a few popular starting points,
  * and the full family → variation → sub-variation tree. `isActive` marks what's on the board.
+ * Memoized, because the page around it re-renders with every engine update: keep the callbacks stable.
  */
-export function OpeningBrowser({ theory, isActive, onLoad }: { theory: OpeningTheory; isActive: (sans: string[]) => boolean; onLoad: (sans: string[]) => void }) {
+export const OpeningBrowser = memo(function OpeningBrowser({ theory, isActive, onLoad }: { theory: OpeningTheory; isActive: (sans: string[]) => boolean; onLoad: (sans: string[]) => void }) {
   const [query, setQuery] = useState('');
   const tree = useMemo(() => buildOpeningTree(theory.lines), [theory]);
   const results = useMemo(() => searchOpeningLines(theory.lines, query), [theory, query]);
 
   const row = (key: string | number, name: string, sans: string, extraClass = '') => {
     const s = sans.split(' ');
+    const text = numberedMoves(s);
     return (
-      <button key={key} className={`opening-row ${extraClass} ${isActive(s) ? 'active' : ''}`} onClick={() => onLoad(s)} title={movesText(sans)}>
+      <button key={key} className={`opening-row ${extraClass} ${isActive(s) ? 'active' : ''}`} onClick={() => onLoad(s)} title={text}>
         <span className="opening-row-name">{name}</span>
-        <span className="opening-row-moves">{movesText(sans)}</span>
+        <span className="opening-row-moves">{text}</span>
       </button>
     );
   };
 
   return (
     <div className="opening-browser">
-      <input className="opening-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${theory.lines.length.toLocaleString()} lines by name or moves, e.g. “najdorf english” or “e4 c5 Nf3”`} />
+      <input className="opening-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${theory.lines.length.toLocaleString()} lines, e.g. “najdorf” or “e4 c5 Nf3”`} />
       {query.trim() ? (
         <div className="opening-group">
           {results.length === 0 && <p className="muted small">No openings match.</p>}
@@ -54,7 +47,7 @@ export function OpeningBrowser({ theory, isActive, onLoad }: { theory: OpeningTh
       )}
     </div>
   );
-}
+});
 
 function TreeNode({
   node,
@@ -76,7 +69,7 @@ function TreeNode({
   return (
     <div style={{ paddingLeft: depth * 14 }}>
       <button className="tree-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="caret">{open ? '▾' : '▸'}</span>
+        <span className="caret">▸</span>
         <span className="tree-label">{node.label}</span>
         <span className="muted small">{node.total}</span>
       </button>

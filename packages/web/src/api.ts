@@ -115,6 +115,10 @@ export class HttpReviewService implements ReviewService {
     return this.request(`/api/games/${encodeURIComponent(id)}`);
   }
 
+  peekGame(id: string): Promise<GameView> {
+    return this.request(`/api/games/${encodeURIComponent(id)}?peek=1`);
+  }
+
   subscribe(listener: (e: ReviewEvent) => void): () => void {
     this.listeners.add(listener);
     this.connect();

@@ -44,7 +44,7 @@
 //   GET    /api/player/:u                → PlayerProfile
 //   GET    /api/player/:u/head-to-head   → GameListItem[]
 //   anything else               → the built web app (packages/web/dist), with SPA fallback
-import { positionFromFen } from '@app/core';
+import { positionFromFen, SyncValidationError } from '@app/core';
 import type { ExplorerService, PlayersService, SessionService, PositionEval, PuzzleMode, PuzzleService, ReviewEvent, ReviewService, SavedService } from '@app/core';
 import type { Server, ServerWebSocket } from 'bun';
 import { existsSync } from 'node:fs';
@@ -111,17 +111,18 @@ function safeFen(fen: string): boolean {
   }
 }
 
-function json(data: unknown, status = 200): Response {
+export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function errorResponse(err: unknown): Response {
+export function errorResponse(err: unknown): Response {
   if (err instanceof BadRequestError) return json({ error: err.message }, 400);
   if (err instanceof NotFoundError) return json({ error: err.message }, 404);
   if (err instanceof PuzzlesNotImportedError) return json({ error: err.message }, 503);
   if (err instanceof ChessComError) return json({ error: err.message }, err.status);
   if (err instanceof ExplorerUnavailableError) return json({ error: err.message }, 503);
   if (err instanceof SignInError) return json({ error: err.message }, 400);
+  if (err instanceof SyncValidationError) return json({ error: 'That’s too large to save.' }, 400);
   console.error(err);
   return json({ error: err instanceof Error ? err.message : 'internal error' }, 500);
 }
@@ -132,7 +133,10 @@ async function serveStatic(pathname: string, dist: string): Promise<Response> {
   }
   const rel = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
   const file = Bun.file(join(dist, rel));
-  if (rel !== '/' && (await file.exists())) return new Response(file);
+  if (rel !== '/' && (await file.exists())) {
+    // Built files have a hash of their contents in the name, so a copy never goes stale.
+    return new Response(file, rel.startsWith('/assets/') ? { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } } : undefined);
+  }
   return new Response(Bun.file(join(dist, 'index.html'))); // client-side routing
 }
 
@@ -175,7 +179,7 @@ async function playersRoute(players: PlayersService, req: Request, path: string)
   return null;
 }
 
-async function sessionRoute(session: SessionService, req: Request, path: string): Promise<Response | null> {
+export async function sessionRoute(session: SessionService, req: Request, path: string): Promise<Response | null> {
   if (path === '/api/session' && req.method === 'GET') return json(await session.session());
   if (req.method !== 'POST') return null;
   if (path === '/api/session/guest') return json(await session.continueAsGuest());
@@ -238,6 +242,75 @@ async function puzzleRoute(puzzles: PuzzleService, req: Request, path: string, u
   return null;
 }
 
+export interface ApiServices {
+  review: ReviewService;
+  puzzles?: PuzzleService;
+  saved?: SavedService;
+  players?: PlayersService;
+  explorer?: ExplorerService;
+}
+
+/**
+ * The routes for one person's services (everything but sessions, the event socket and static files).
+ * Null if the path isn't one of them; failures become error responses. Also used by the website.
+ */
+export async function handleApi(services: ApiServices, req: Request): Promise<Response | null> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const { review } = services;
+  try {
+    if (path === '/api/settings') {
+      if (req.method === 'GET') return json(await review.getSettings());
+      if (req.method === 'PUT') return json(await review.saveSettings((await req.json()) as object));
+      return json({ error: 'method not allowed' }, 405);
+    }
+    const user = url.searchParams.get('user') ?? undefined;
+    if (path === '/api/games/recent' && req.method === 'GET') return json(await review.recentGames(user));
+    if (path === '/api/months' && req.method === 'GET') return json(await review.months(user));
+    if (path === '/api/openings' && req.method === 'GET') {
+      const res = json(await review.openingBook());
+      res.headers.set('Cache-Control', 'max-age=3600');
+      return res;
+    }
+    if (services.explorer && (path === '/api/explorer' || path === '/api/explorer/main-line') && req.method === 'GET') {
+      const fen = url.searchParams.get('fen') ?? '';
+      if (!safeFen(fen)) return json({ error: 'invalid position' }, 400);
+      return json(path === '/api/explorer' ? await services.explorer.masters(fen) : { moves: await services.explorer.mainLine(fen) });
+    }
+    if (path === '/api/openings/theory' && req.method === 'GET') {
+      const res = json(await review.openingTheory());
+      res.headers.set('Cache-Control', 'max-age=3600');
+      return res;
+    }
+    const month = path.match(/^\/api\/games\/month\/(\d{4}-\d{2})$/);
+    if (month && req.method === 'GET') return json(await review.monthGames(month[1]!, user));
+    if (path === '/api/games/import' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { pgn?: string };
+      return json(await review.importPgn(body.pgn ?? ''));
+    }
+    const m = path.match(/^\/api\/games\/([^/]+)$/);
+    if (m && req.method === 'GET') {
+      const id = decodeURIComponent(m[1]!);
+      return json(await (url.searchParams.has('peek') ? review.peekGame(id) : review.openGame(id)));
+    }
+    if (services.puzzles && (path.startsWith('/api/puzzles') || path.startsWith('/api/rush'))) {
+      const res = await puzzleRoute(services.puzzles, req, path, url);
+      if (res) return res;
+    }
+    if (services.saved && path.startsWith('/api/saved')) {
+      const res = await savedRoute(services.saved, req, path);
+      if (res) return res;
+    }
+    if (services.players && path.startsWith('/api/player')) {
+      const res = await playersRoute(services.players, req, path);
+      if (res) return res;
+    }
+    return null;
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
+
 export function startServer(service: ReviewService, opts: ServeOptions = {}): { server: Server<SocketData>; stop: () => void } {
   const dist = opts.webDist ?? WEB_DIST;
   const server = Bun.serve<SocketData>({
@@ -265,49 +338,8 @@ export function startServer(service: ReviewService, opts: ServeOptions = {}): { 
             });
           }
         }
-        if (path === '/api/settings') {
-          if (req.method === 'GET') return json(await service.getSettings());
-          if (req.method === 'PUT') return json(await service.saveSettings((await req.json()) as object));
-          return json({ error: 'method not allowed' }, 405);
-        }
-        const user = url.searchParams.get('user') ?? undefined;
-        if (path === '/api/games/recent' && req.method === 'GET') return json(await service.recentGames(user));
-        if (path === '/api/months' && req.method === 'GET') return json(await service.months(user));
-        if (path === '/api/openings' && req.method === 'GET') {
-          const res = json(await service.openingBook());
-          res.headers.set('Cache-Control', 'max-age=3600');
-          return res;
-        }
-        if (opts.explorer && (path === '/api/explorer' || path === '/api/explorer/main-line') && req.method === 'GET') {
-          const fen = url.searchParams.get('fen') ?? '';
-          if (!safeFen(fen)) return json({ error: 'invalid position' }, 400);
-          return json(path === '/api/explorer' ? await opts.explorer.masters(fen) : { moves: await opts.explorer.mainLine(fen) });
-        }
-        if (path === '/api/openings/theory' && req.method === 'GET') {
-          const res = json(await service.openingTheory());
-          res.headers.set('Cache-Control', 'max-age=3600');
-          return res;
-        }
-        const month = path.match(/^\/api\/games\/month\/(\d{4}-\d{2})$/);
-        if (month && req.method === 'GET') return json(await service.monthGames(month[1]!, user));
-        if (path === '/api/games/import' && req.method === 'POST') {
-          const body = (await req.json().catch(() => ({}))) as { pgn?: string };
-          return json(await service.importPgn(body.pgn ?? ''));
-        }
-        const m = path.match(/^\/api\/games\/([^/]+)$/);
-        if (m && req.method === 'GET') return json(await service.openGame(decodeURIComponent(m[1]!)));
-        if (opts.puzzles && (path.startsWith('/api/puzzles') || path.startsWith('/api/rush'))) {
-          const res = await puzzleRoute(opts.puzzles, req, path, url);
-          if (res) return res;
-        }
-        if (opts.saved && path.startsWith('/api/saved')) {
-          const res = await savedRoute(opts.saved, req, path);
-          if (res) return res;
-        }
-        if (opts.players && path.startsWith('/api/player')) {
-          const res = await playersRoute(opts.players, req, path);
-          if (res) return res;
-        }
+        const res = await handleApi({ ...opts, review: service }, req);
+        if (res) return res;
         if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
         return serveStatic(path, dist);
       } catch (err) {

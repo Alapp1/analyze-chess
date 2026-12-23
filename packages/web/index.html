@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script>
+      // The saved theme, before the first paint (theme.ts).
+      try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}
+    </script>
     <title>%APP_TITLE%</title>
   </head>
   <body>

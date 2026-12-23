@@ -9,6 +9,7 @@
 //
 // Codes are stored hashed, expire after 2 minutes, work once, and only for loopback redirect URIs.
 // The device session is separate from the browser's, so signing out of either leaves the other.
+import { APP_TITLE } from '@app/core';
 import type { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Auth } from './auth.ts';
@@ -80,7 +81,7 @@ export class AppAuth {
     if (!user) throw new AppAuthError('invalid or expired code', 401);
     const session = await ctx.internalAdapter.createSession(user.id, false, {
       expiresAt: new Date(this.now() + DEVICE_SESSION_MS),
-      userAgent: 'Chess Analyze app',
+      userAgent: `${APP_TITLE} app`,
     });
     if (!session) throw new AppAuthError('could not create a session', 500);
     return { token: session.token, user: { id: user.id, email: user.email, name: user.name } };

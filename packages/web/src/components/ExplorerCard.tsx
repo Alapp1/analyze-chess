@@ -24,7 +24,7 @@ export function ExplorerCard({
         <strong>Masters</strong>
         <span className="muted small">{result ? `${formatGames(total)} games` : loading ? 'loading…' : ''}</span>
         <span className="spacer" />
-        <button onClick={onMainLine} disabled={mainLineBusy || !result || result.moves.length === 0} title="Play the most-played line from here (step through it with →)">
+        <button onClick={onMainLine} disabled={mainLineBusy || !result || result.moves.length === 0} title="Continue these moves with the line masters play most (step through it with →)">
           {mainLineBusy ? 'Finding…' : 'Main line'}
         </button>
       </div>

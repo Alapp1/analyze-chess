@@ -1,48 +1,98 @@
+/*
+ * The app's look (packages/web/src/styles.css), so moving between the app and its account feels like
+ * one place. The colors are copies: keep them in step. The app passes its theme along (index.html).
+ */
 :root {
-  --bg: #1f1e1c;
-  --panel: #2b2926;
-  --panel-2: #353230;
-  --text: #e8e6e3;
-  --muted: #9b968f;
-  --accent: #81b64c;
-  --error: #e05b4c;
+  --bg: light-dark(oklch(0.985 0 0), oklch(0.17 0 0));
+  --panel-2: light-dark(oklch(0.93 0 0), oklch(0.255 0 0));
+  --active: light-dark(oklch(0.87 0 0), oklch(0.33 0 0));
+  --line: light-dark(oklch(0.87 0 0), oklch(0.29 0 0));
+  --text: light-dark(oklch(0.2 0 0), oklch(0.955 0 0));
+  --muted: light-dark(oklch(0.45 0 0), oklch(0.78 0 0));
+  --accent: #e9b562;
+  --accent-hover: light-dark(#dda345, #f3c67c);
+  --on-accent: #1f1608;
+  --focus: light-dark(#1f6fb2, #82b8e8);
+  --win: light-dark(#3d7a12, #97cc5c);
+  --loss: light-dark(#c2311f, #ff8272);
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
+  line-height: 1.45;
   background: var(--bg);
   color: var(--text);
 }
+[data-theme='light'] { color-scheme: light; }
+[data-theme='system'] { color-scheme: light dark; }
+
 * { box-sizing: border-box; }
 body { margin: 0; }
-a { color: var(--accent); }
-.shell { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 48px 16px; gap: 16px; }
-.brand { font-weight: 700; font-size: 18px; }
-.card { background: var(--panel); border-radius: 10px; padding: 28px; width: min(440px, 100%); display: flex; flex-direction: column; gap: 14px; }
-h1 { margin: 0; font-size: 22px; }
-h2 { margin: 0 0 6px; font-size: 15px; }
-p { margin: 0; line-height: 1.45; }
+h1, h2, p { margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+h2 { font-size: 16px; }
+a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar { display: flex; align-items: center; gap: 24px; min-height: 56px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.topbar a { color: var(--muted); text-decoration: none; }
+.topbar a:hover { color: var(--text); }
+.topbar .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 16px; }
+.app-tabs { display: flex; gap: 20px; white-space: nowrap; }
+.header-icons { display: flex; gap: 8px; margin-left: auto; }
+.topbar .header-icons a { display: grid; padding: 7px; border-radius: 6px; color: var(--text); }
+.topbar .header-icons a:hover { background: var(--active); }
+.topbar .header-icons .active { background: var(--panel-2); }
+.brand img { display: block; }
+.page { width: min(400px, 100% - 48px); margin: 40px auto 56px; display: flex; flex-direction: column; gap: 14px; }
+.page.wide { width: min(680px, 100% - 48px); }
+.page > h1 { margin-bottom: 4px; }
+footer { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: auto; padding: 14px 24px; }
+
+.section { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+.section > button { align-self: flex-start; }
+
 form { display: flex; flex-direction: column; gap: 10px; }
-input:not([type='checkbox']) { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #44403c; border-radius: 6px; padding: 10px; font: inherit; }
-button { background: var(--panel-2); color: var(--text); border: 1px solid #44403c; border-radius: 6px; padding: 9px 14px; font: inherit; cursor: pointer; }
+input:not([type='checkbox']) { width: 100%; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font: inherit; }
+input::placeholder { color: var(--muted); opacity: 1; }
+button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 9px 14px; font: inherit; cursor: pointer; transition: background-color 0.12s, border-color 0.12s; }
+button:hover:not(:disabled) { background: var(--active); }
 button:disabled { opacity: 0.6; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.wide { width: 100%; }
-button.link { background: none; border: none; color: var(--muted); text-decoration: underline; padding: 2px; align-self: flex-start; }
-.tabs { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 8px; }
-.tabs button { flex: 1; background: none; border: none; }
-.tabs button.on { background: var(--panel-2); }
-.or { text-align: center; color: var(--muted); font-size: 13px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+button.danger { background: #b3382b; border-color: #b3382b; color: #fff; font-weight: 600; }
+button.danger:hover:not(:disabled) { background: #9c2e22; }
+button.wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
+button.link { background: none; border: none; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; padding: 2px 0; align-self: flex-start; }
+button.link:hover:not(:disabled) { background: none; color: var(--text); }
+
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.tabs button { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 6px 0 8px; color: var(--muted); }
+.tabs button:hover:not(:disabled) { background: none; color: var(--text); }
+.tabs button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--text); }
+
 .row { display: flex; gap: 8px; align-items: center; }
 .row input { flex: 1; }
-.item { justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #3a3734; }
-.section { border-top: 1px solid #3a3734; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.section > button { align-self: flex-start; }
-.muted { color: var(--muted); }
-.small { font-size: 13px; }
-.error { color: var(--error); }
-.info { color: var(--accent); }
-.check { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
-.qr { background: #fff; border-radius: 8px; padding: 8px; width: 200px; align-self: center; }
+.item { justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.or, .muted { color: var(--muted); }
+.or { margin-top: 6px; }
+.small, .or { font-size: 13px; }
+.error { color: var(--loss); }
+.info { color: var(--win); }
+.email { word-break: break-all; }
+.check { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.qr { background: #fff; border-radius: 6px; padding: 8px; width: 200px; }
 .qr svg { display: block; width: 100%; height: auto; }
-.secret { display: block; word-break: break-all; background: var(--bg); padding: 8px; border-radius: 6px; margin-top: 6px; }
-.backup pre { background: var(--bg); padding: 10px; border-radius: 6px; columns: 2; }
+.secret, .backup pre { background: var(--panel-2); border-radius: 6px; padding: 10px; }
+.secret { display: block; word-break: break-all; margin-top: 6px; }
+.backup pre { columns: 2; }
+/* The tabs get their own row, and scroll sideways if they still don't fit (as in the app). */
+@media (max-width: 700px) {
+  .topbar { flex-wrap: wrap; gap: 0 16px; padding-top: 8px; }
+  .app-tabs { order: 1; flex-basis: 100%; min-height: 40px; align-items: center; gap: 18px; overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 640px) {
+  .topbar, footer { padding-inline: 16px; }
+  .page, .page.wide { width: calc(100% - 32px); margin-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

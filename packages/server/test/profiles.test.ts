@@ -107,7 +107,7 @@ describe('session API', () => {
     const store = new AppStore(openDb(':memory:'), shared);
     const scheduler = new AnalysisScheduler({ engine: new FakeEngine(), cache, isBook: NO_BOOK }, { nodes: 1, multiPv: 1 });
     const source = { recentGames: async () => [], months: async () => [], monthGames: async () => [] };
-    const review = new LocalReviewService({ source, scheduler, cache, store });
+    const review = new LocalReviewService({ source, scheduler, store });
     const s = startServer(review, { port: 0, session: new ProfileManager({ shared: shared, store: store, dir: null, syncUrl: 'http://sync.test', port: 4321, syncTimers: false }) });
     const base = `http://127.0.0.1:${s.server.port}`;
     try {
@@ -132,7 +132,7 @@ describe('account routes', () => {
     const cache = new SqliteAnalysisCache(shared);
     const store = new AppStore(openDb(':memory:'), shared);
     const scheduler = new AnalysisScheduler({ engine: new FakeEngine(), cache, isBook: NO_BOOK }, { nodes: 1, multiPv: 1 });
-    const review = new LocalReviewService({ source: { recentGames: async () => [], months: async () => [], monthGames: async () => [] }, scheduler, cache, store });
+    const review = new LocalReviewService({ source: { recentGames: async () => [], months: async () => [], monthGames: async () => [] }, scheduler, store });
     const pm = new ProfileManager({ shared, store, dir: null, syncUrl: 'http://sync.test', port: 4321, syncTimers: false });
     const s = startServer(review, { port: 0, session: pm, authCallback: (p) => pm.completeSignIn(p) });
     const base = `http://127.0.0.1:${s.server.port}`;

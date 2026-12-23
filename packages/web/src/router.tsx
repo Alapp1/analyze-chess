@@ -1,9 +1,13 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { withTransition } from './transition.ts';
 
 export function navigate(path: string): void {
   if (path === location.pathname) return;
   history.pushState(null, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  withTransition(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo(0, 0);
+  });
 }
 
 export function usePath(): string {

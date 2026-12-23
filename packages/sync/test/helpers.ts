@@ -13,11 +13,12 @@ export const PASSWORD = 'correct horse battery';
 export async function setup(over: Partial<AuthConfig> = {}) {
   const db = new Database(':memory:');
   const mailer = new MemoryMailer();
-  const config: AuthConfig = { db, baseURL: BASE, secret: 'test-secret-test-secret-test-secret-1234', mailer, rateLimit: false, ...over };
+  const store = new SyncStore(db);
+  const config: AuthConfig = { db, baseURL: BASE, secret: 'test-secret-test-secret-test-secret-1234', mailer, onUserDeleted: (id) => store.deleteUser(id), rateLimit: false, ...over };
   await migrateAuth(config);
   const auth = createAuth(config);
   const appAuth = new AppAuth(db, auth);
-  const app = createApp(auth, new SyncStore(db), appAuth);
+  const app = createApp(auth, store, appAuth);
   /** A client with a cookie jar, like a browser. */
   const client = () => {
     const jar = new Map<string, string>();
@@ -44,7 +45,7 @@ export async function setup(over: Partial<AuthConfig> = {}) {
     };
     return { call, jar };
   };
-  return { app, mailer, client, appAuth, auth, db };
+  return { app, mailer, client, appAuth, auth, db, store };
 }
 
 /** Signs up, follows the verification link, and signs in; returns the bearer token. */

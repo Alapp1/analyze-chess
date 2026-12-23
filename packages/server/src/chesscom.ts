@@ -3,7 +3,6 @@ import { APP_NAME, type GameSource, type GameSummary, type PlayerProfile, type P
 import type { HttpCache } from './db.ts';
 
 const BASE = 'https://api.chess.com/pub';
-const USER_AGENT = `${APP_NAME} (personal local app)`;
 /** How long the archive list and the current month stay fresh. Finished months are cached forever. */
 export const FRESH_MS = 5 * 60 * 1000;
 /** Max monthly archives to fetch when looking for enough recent games. */
@@ -101,6 +100,9 @@ export interface ChessComOptions {
   cache?: HttpCache;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  userAgent?: string;
+  /** Requests that may wait at once; more are refused. For the website, where everyone shares the queue. */
+  maxWaiting?: number;
 }
 
 export class ChessComSource implements GameSource, PlayerSource {
@@ -109,6 +111,7 @@ export class ChessComSource implements GameSource, PlayerSource {
   private sleep: (ms: number) => Promise<void>;
   /** Network requests go one at a time: chess.com rate-limits parallel requests. */
   private queue: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
 
   constructor(private opts: ChessComOptions = {}) {
     this.fetchFn = opts.fetch ?? ((url, init) => fetch(url, init));
@@ -119,7 +122,12 @@ export class ChessComSource implements GameSource, PlayerSource {
   private async getJson<T>(url: string, mayChange: boolean): Promise<T> {
     const cached = this.opts.cache?.get(url);
     if (cached && (!mayChange || this.now() - cached.fetchedAt < FRESH_MS)) return cached.json as T;
-    const run = this.queue.then(() => this.fetchJson<T>(url, mayChange));
+    if (this.waiting >= (this.opts.maxWaiting ?? Infinity)) {
+      if (cached) return cached.json as T;
+      throw new ChessComError('Lots of people are loading games right now. Try again in a moment.', 503);
+    }
+    this.waiting++;
+    const run = this.queue.then(() => this.fetchJson<T>(url, mayChange)).finally(() => this.waiting--);
     this.queue = run.catch(() => undefined);
     return run;
   }
@@ -132,7 +140,7 @@ export class ChessComSource implements GameSource, PlayerSource {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
-        res = await this.fetchFn(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } });
+        res = await this.fetchFn(url, { headers: { 'User-Agent': this.opts.userAgent ?? `${APP_NAME} (local app)`, Accept: 'application/json' } });
       } catch (err) {
         // Offline: fall back to stale data if we have any.
         if (cached) return cached.json as T;

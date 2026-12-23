@@ -1,20 +1,10 @@
 import { playLine, savedEndFen, type SavedItem } from '@app/core';
-import { Chessground } from 'chessground';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { MiniBoard } from '../components/MiniBoard.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { Link, navigate } from '../router.tsx';
 import { useSavedService } from '../service.ts';
 import { formatWhen, lineText } from '../viewmodel.ts';
-
-/** A small static board showing where the item ends. */
-function MiniBoard({ fen, orientation }: { fen: string; orientation: 'white' | 'black' }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const cg = Chessground(el.current!, { fen, orientation, viewOnly: true, coordinates: false, drawable: { enabled: false } });
-    return () => cg.destroy();
-  }, [fen, orientation]);
-  return <div ref={el} className="mini-board" />;
-}
 
 export function Saved() {
   const service = useSavedService();

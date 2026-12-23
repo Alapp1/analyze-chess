@@ -1,7 +1,8 @@
 import { APP_TITLE, type Session } from '@app/core';
 import { useState } from 'react';
-import { Link } from '../router.tsx';
+import { WEBSITE } from '../mode.ts';
 import { useSessionService } from '../service.ts';
+import { accountPageUrl } from '../theme.ts';
 
 /** First visit: sign in or create an account (in the browser, on the sync service), or continue as a guest. */
 export function Welcome({ onStarted }: { onStarted: (s: Session) => void }) {
@@ -14,7 +15,7 @@ export function Welcome({ onStarted }: { onStarted: (s: Session) => void }) {
     setError(null);
     try {
       const { url } = await sessions.signIn(location.origin);
-      location.href = url;
+      location.href = accountPageUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
@@ -36,7 +37,7 @@ export function Welcome({ onStarted }: { onStarted: (s: Session) => void }) {
     <main className="setup">
       <div className="card welcome">
         <h1>{APP_TITLE}</h1>
-        <p className="muted">Reviews of your chess.com games, analyzed by Stockfish on your machine, plus endless puzzles.</p>
+        <p className="muted">Reviews of your chess.com games, analyzed by Stockfish {WEBSITE ? 'right in your browser' : 'on your machine'}, plus endless puzzles.</p>
         <div className="welcome-actions">
           <button onClick={() => void signIn()} disabled={busy}>
             Create account
@@ -44,16 +45,15 @@ export function Welcome({ onStarted }: { onStarted: (s: Session) => void }) {
           <button onClick={() => void signIn()} disabled={busy}>
             Sign in
           </button>
-          <p className="muted small">An account syncs your puzzles, saved lines, follows and settings across devices. You sign in in your browser (email, Google or a passkey).</p>
+          <p className="muted small">{WEBSITE
+              ? 'An account keeps your puzzles, saved lines, follows and settings, on any device.'
+              : 'An account syncs your puzzles, saved lines, follows and settings across devices. You sign in in your browser (email, Google or a passkey).'}</p>
           <button className="primary" onClick={() => void guest()} disabled={busy}>
             {busy ? 'Starting…' : 'Continue without an account'}
           </button>
-          <p className="muted small">Your data stays on this device. You can create an account later and keep it.</p>
+          <p className="muted small">{WEBSITE ? 'Your progress is tied to this browser. You can create an account later and keep it.' : 'Your data stays on this device. You can create an account later and keep it.'}</p>
         </div>
         {error && <p className="error">{error}</p>}
-        <Link to="/about" className="muted small about-link">
-          About
-        </Link>
       </div>
     </main>
   );

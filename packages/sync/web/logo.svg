@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 1.500 22 29">
+  <style>.d{fill:#c17f4e}.l{fill:#f6e3c5}@media (prefers-color-scheme:light){.d{fill:#6f4324}.l{fill:#cf9857}}</style>
+  <clipPath id="pawn"><path d="M16 2.500a6 6 0 0 1 4 10.500h2.200a.8.800 0 0 1 .8.800v1.400a.8.800 0 0 1-.8.800H19.300c.4 4.600 1.900 7.100 5.500 9.200.7.400 1 .9 1 1.600v1.900a.8.800 0 0 1-.8.800H7a.8.800 0 0 1-.8-.8v-1.900c0-.7.300-1.200 1-1.600 3.600-2.100 5.100-4.600 5.500-9.200H9.800a.8.800 0 0 1-.8-.8v-1.400a.8.800 0 0 1 .8-.8H12A6 6 0 0 1 16 2.500z"/></clipPath>
+  <g clip-path="url(#pawn)">
+    <path class="d" d="M0 0h32v32H0z"/>
+    <path class="l" d="M0 22l10-1 4 2 5-11 13-6v26H0z"/>
+  </g>
+</svg>

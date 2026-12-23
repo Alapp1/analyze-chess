@@ -1,4 +1,4 @@
-import { APP_NAME, APP_TITLE, SOURCE_URL } from '@app/core';
+import { APP_TITLE, SOURCE_URL } from '@app/core';
 import { Nav } from '../components/Nav.tsx';
 import { ARTWORK, DATA, SOFTWARE, type Credit } from '../credits.ts';
 import { Link } from '../router.tsx';
@@ -32,7 +32,7 @@ export function About({ nav = true }: { nav?: boolean }) {
       <section className="card">
         <h1>About {APP_TITLE}</h1>
         <p>
-          Copyright © 2026 the {APP_NAME} contributors. {APP_TITLE} is free software: you can redistribute it and/or modify it
+          Copyright © 2026 the {APP_TITLE} contributors. {APP_TITLE} is free software: you can redistribute it and/or modify it
           under the terms of the{' '}
           <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noreferrer">GNU General Public License</a>, version 3
           or (at your option) any later version.

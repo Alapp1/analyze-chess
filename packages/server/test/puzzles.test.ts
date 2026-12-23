@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { playPuzzleMove, startPuzzle } from '@app/core';
+import { Database } from 'bun:sqlite';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { selectPuzzles } from '../scripts/web-puzzles.ts';
 import { AppStore, openDb } from '../src/db.ts';
 import { LocalPuzzleService, PuzzlesNotImportedError } from '../src/puzzle-service.ts';
 import { createPuzzleSchema, importPuzzles, PuzzleDb, streamLines } from '../src/puzzles.ts';
@@ -186,4 +190,22 @@ describe('LocalPuzzleService', () => {
     expect(await service.themes()).toEqual([]);
     expect(service.nextPuzzle({ rating: 1500, mode: 'normal' })).rejects.toBeInstanceOf(PuzzlesNotImportedError);
   });
+});
+
+test('the website’s selection keeps every rating range and prefers well-liked puzzles', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'puzzles-'));
+  const from = join(dir, 'all.db');
+  const db = new Database(from, { create: true });
+  new PuzzleDb(db);
+  const add = db.query("INSERT INTO puzzle (id, fen, moves, rating, rd, popularity, plays, themes, mask_a, mask_b, bucket, rnd) VALUES (?, 'f', 'm', ?, 80, ?, 1000, 'fork', 1, 0, ?, ?)");
+  for (let i = 0; i < 40; i++) add.run(`a${i}`, 1500, i < 5 ? 95 : 10, 30, i * 1000);
+  add.run('rare', 3100, 5, 62, 7);
+  db.run("INSERT INTO theme (bit, name, count) VALUES (0, 'fork', 41)");
+  db.close();
+  const to = join(dir, 'web.db');
+  expect(selectPuzzles(from, to, 8)).toBe(9);
+  const web = new PuzzleDb(new Database(to));
+  for (let i = 0; i < 5; i++) expect(web.get(`a${i}`)).not.toBeNull();
+  expect(web.pick(3100)?.id).toBe('rare');
+  expect(web.pick(1500, { theme: 'fork' })).not.toBeNull();
 });

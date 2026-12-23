@@ -10,6 +10,7 @@ import {
   type PlayedMove,
   type PositionEval,
   type AnalysisState,
+  type ReviewEvent,
   type Color,
   type GameListItem,
   type Label,
@@ -24,18 +25,18 @@ import {
   type SyncStatus,
 } from '@app/core';
 
-/** `glyph` is the text symbol; render symbols with <LabelGlyph>, which draws "excellent" and "book" as icons. */
+/** `glyph` is the text symbol, if the label has one; <LabelGlyph> draws the others. */
 export const LABEL_META: Record<Label, { text: string; glyph: string; color: string }> = {
-  brilliant: { text: 'Brilliant', glyph: '!!', color: '#1bada6' },
-  great: { text: 'Great', glyph: '!', color: '#5c8bb0' },
+  brilliant: { text: 'Brilliant', glyph: '!!', color: '#0f97cf' },
+  great: { text: 'Great', glyph: '!', color: '#4f74e3' },
   best: { text: 'Best', glyph: '★', color: '#81b64c' },
-  excellent: { text: 'Excellent', glyph: '👍', color: '#96bc4b' },
+  excellent: { text: 'Excellent', glyph: '', color: '#96bc4b' },
   good: { text: 'Good', glyph: '✓', color: '#95b776' },
-  book: { text: 'Book', glyph: '📖', color: '#a88865' },
-  inaccuracy: { text: 'Inaccuracy', glyph: '?!', color: '#f7c631' },
-  mistake: { text: 'Mistake', glyph: '?', color: '#e69f00' },
-  miss: { text: 'Miss', glyph: '✗', color: '#ee6b55' },
-  blunder: { text: 'Blunder', glyph: '??', color: '#ca3431' },
+  book: { text: 'Book', glyph: '', color: '#a88865' },
+  inaccuracy: { text: 'Inaccuracy', glyph: '?!', color: '#c99400' },
+  mistake: { text: 'Mistake', glyph: '?', color: '#ea7317' },
+  miss: { text: 'Miss', glyph: '', color: '#dd5597' },
+  blunder: { text: 'Blunder', glyph: '??', color: '#d62839' },
 };
 
 /** Order labels appear in the summary table. */
@@ -122,6 +123,8 @@ export interface GameRowView {
   accuracy: { me: number | null; opponent: number | null } | null;
   chesscomAccuracy: { me: number; opponent: number } | null;
   status: string;
+  /** Percent done of the full analysis, while `accuracy` is still the quick pass's. */
+  refining: number | null;
 }
 
 export function statusText(a: AnalysisState): string {
@@ -139,6 +142,27 @@ export function statusText(a: AnalysisState): string {
   }
 }
 
+type Accuracy = { white: number | null; black: number | null };
+
+/** The accuracy to show in lists: the finished analysis's, or the quick pass's while the full one refines it. */
+export function shownAccuracy(a: AnalysisState): Accuracy | null {
+  return ('accuracy' in a && a.accuracy) || null;
+}
+
+/** How far the full analysis is (0..100) while the quick pass's accuracy shows, else null. */
+export function refiningPercent(a: AnalysisState): number | null {
+  if ((a.state !== 'running' && a.state !== 'queued') || !a.accuracy) return null;
+  return a.total ? Math.round((a.done / a.total) * 100) : 0;
+}
+
+/** A list item's analysis state after a review event, keeping the quick pass's accuracy while it's refined. */
+export function analysisAfter(prev: AnalysisState, e: Exclude<ReviewEvent, { type: 'done' }>): AnalysisState {
+  if (e.type === 'status') return e.status;
+  if (e.type === 'provisional') return { state: 'running', done: 0, total: e.analysis.positions.length, phase: 'refining', accuracy: e.analysis.accuracy };
+  const accuracy = e.phase === 'refining' ? shownAccuracy(prev) : null;
+  return { state: 'running', done: e.done, total: e.total, phase: e.phase, ...(accuracy && { accuracy }) };
+}
+
 export function formatWhen(endTime: number, now: number): string {
   const d = new Date(endTime);
   const n = new Date(now);
@@ -154,8 +178,8 @@ export function gameRow(item: GameListItem, username: string, now: number): Game
   const s = item.summary;
   const myColor = colorOf(s, username) ?? 'white';
   const oppColor: Color = myColor === 'white' ? 'black' : 'white';
-  const accuracy =
-    item.analysis.state === 'done' ? { me: item.analysis.accuracy[myColor], opponent: item.analysis.accuracy[oppColor] } : null;
+  const shown = shownAccuracy(item.analysis);
+  const accuracy = shown && { me: shown[myColor], opponent: shown[oppColor] };
   return {
     id: s.id,
     when: formatWhen(s.endTime, now),
@@ -167,6 +191,7 @@ export function gameRow(item: GameListItem, username: string, now: number): Game
     accuracy,
     chesscomAccuracy: s.sourceAccuracy ? { me: s.sourceAccuracy[myColor], opponent: s.sourceAccuracy[oppColor] } : null,
     status: statusText(item.analysis),
+    refining: refiningPercent(item.analysis),
   };
 }
 
@@ -239,16 +264,46 @@ export function graphPoints(positions: (PositionEval | undefined)[], width: numb
   return out;
 }
 
-/** SVG path for White's area: from the bottom edge, along the eval line, back to the bottom. */
+/**
+ * SVG path for White's area: from the bottom edge, along a smooth eval line, back to the bottom.
+ * The curve passes through every point and never goes beyond its neighbors (monotone cubic), so it
+ * can't show a swing that didn't happen.
+ */
 export function graphAreaPath(points: GraphPoint[], height: number): string {
   if (points.length === 0) return '';
-  const line = points.map((p) => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  return `M${points[0]!.x.toFixed(1)},${height} ${line} L${points.at(-1)!.x.toFixed(1)},${height} Z`;
+  const f = (n: number) => n.toFixed(1);
+  const slope = (i: number) => (points[i + 1]!.y - points[i]!.y) / (points[i + 1]!.x - points[i]!.x);
+  const tangents = points.map((_, i) => {
+    if (i === 0 || i === points.length - 1) return 0;
+    const [before, after] = [slope(i - 1), slope(i)];
+    // Flat at peaks and dips; the harmonic mean elsewhere stays within what's safe for monotone curves.
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  });
+  let line = `L${f(points[0]!.x)},${f(points[0]!.y)}`;
+  for (let i = 1; i < points.length; i++) {
+    const [p, q] = [points[i - 1]!, points[i]!];
+    const dx = (q.x - p.x) / 3;
+    line += ` C${f(p.x + dx)},${f(p.y + dx * tangents[i - 1]!)} ${f(q.x - dx)},${f(q.y - dx * tangents[i]!)} ${f(q.x)},${f(q.y)}`;
+  }
+  return `M${f(points[0]!.x)},${height} ${line} L${f(points.at(-1)!.x)},${height} Z`;
 }
 
 /** The ply nearest to x on the graph. */
 export function plyAtX(x: number, width: number, total: number): number {
   return Math.max(0, Math.min(total, Math.round((x / width) * total)));
+}
+
+const TURNING_POINTS = new Set<Label>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
+
+/** Moves worth stopping at: the ones marked on the graph. */
+export function isTurningPoint(m: LabeledMove): boolean {
+  return TURNING_POINTS.has(m.label);
+}
+
+/** The nearest turning point after (`1`) or before (`-1`) `ply`, or null. `moves` are in game order. */
+export function turningPointFrom(moves: LabeledMove[], ply: number, direction: 1 | -1): number | null {
+  const plies = moves.filter(isTurningPoint).map((m) => m.ply);
+  return (direction === 1 ? plies.find((p) => p > ply) : plies.filter((p) => p < ply).at(-1)) ?? null;
 }
 
 /** Arrow for "what should have been played instead" on a move that wasn't the best. */
@@ -305,6 +360,14 @@ export function explorationMoveText(m: PlayedMove, index: number): string {
   const num = Number(full);
   if (turn === 'w') return `${num}. ${m.san}`;
   return index === 0 ? `${num}... ${m.san}` : m.san;
+}
+
+/**
+ * Numbered text for moves from the starting position ("1. e4 c5 2. Nf3"). Same result as `lineText`,
+ * without playing the moves on a board: the openings page shows hundreds of lines.
+ */
+export function numberedMoves(sans: string[]): string {
+  return sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ');
 }
 
 /** "2026-12" → "December 2026". */
@@ -388,6 +451,11 @@ export function addRecentSearch(list: string[], username: string, max = 8): stri
   return [u, ...list.filter((x) => x.toLowerCase() !== u.toLowerCase())].slice(0, max);
 }
 
+/** Drops `username` (any case) from a recent-searches list. */
+export function removeRecentSearch(list: string[], username: string): string[] {
+  return list.filter((x) => x.toLowerCase() !== username.toLowerCase());
+}
+
 /** Usernames from several sources (in priority order) that start with `query`, no duplicates. */
 export function searchSuggestions(query: string, sources: string[][], max = 8): string[] {
   const q = query.trim().toLowerCase();
@@ -455,11 +523,11 @@ export function knightArrowPoints(from: string, to: string, orientation: Color):
 
 const pct = (a: number, b: number) => `${Math.round((100 * a) / b)}%`;
 
-/** "2 of 3 rated solved (67%) · Rush: 31 of 34". Rush puzzles count here but never change the rating. */
+/** "2 of 3 rated solved (67%) · Climb: 31 of 34". Climb puzzles count here but never change the rating. */
 export function puzzleRecordText(p: Pick<PuzzleProfile, 'attempts' | 'solved' | 'rushAttempts' | 'rushSolved'>): string {
   const parts: string[] = [];
   parts.push(p.attempts ? `${p.solved} of ${p.attempts} rated solved (${pct(p.solved, p.attempts)})` : 'No rated puzzles yet');
-  if (p.rushAttempts) parts.push(`Rush: ${p.rushSolved} of ${p.rushAttempts}`);
+  if (p.rushAttempts) parts.push(`Climb: ${p.rushSolved} of ${p.rushAttempts}`);
   return parts.join(' · ');
 }
 
@@ -497,6 +565,15 @@ export function lineRows(line: PlayedMove[]): LineRow[] {
 /** True if `line` begins with these SAN moves (e.g. the opening it was loaded from). */
 export function lineStartsWith(line: PlayedMove[], sans: string[]): boolean {
   return sans.length > 0 && line.length >= sans.length && sans.every((san, i) => line[i]!.san === san);
+}
+
+/**
+ * How many moves of a line to keep when adding the masters' main line: all of them, wherever the
+ * board is, so an opening opened at its start isn't replaced. Only an earlier main line (from move
+ * `mainFrom` on) gives way.
+ */
+export function mainLineStart(length: number, cursor: number, mainFrom: number | null): number {
+  return Math.max(cursor, mainFrom ?? length);
 }
 
 // ---------- Explorer ----------
@@ -537,6 +614,12 @@ export function avatarInitial(name: string): string {
   return name.match(/[A-Za-z0-9]/)?.[0]?.toUpperCase() ?? '?';
 }
 
+/** "You beat kelly", "hikaru lost to magnus", "You drew with kelly". */
+export function resultHeadline(who: string, outcome: Outcome, opponent: string): string {
+  const verb = { win: 'beat', loss: 'lost to', draw: 'drew with' }[outcome];
+  return `${who} ${verb} ${opponent}`;
+}
+
 /** Result words for a player's outcome. */
 export const OUTCOME_TEXT = { win: 'Win', loss: 'Loss', draw: 'Draw' } as const;
 
@@ -545,7 +628,8 @@ export const OUTCOME_TEXT = { win: 'Win', loss: 'Loss', draw: 'Draw' } as const;
  * reviewed there), else the analysis status ("queued", "analyzing 40%").
  */
 export function playerAccuracy(item: GameListItem, color: Color): { text: string; source: 'ours' | 'chesscom' | 'status' } {
-  if (item.analysis.state === 'done') return { text: formatAccuracy(item.analysis.accuracy[color]), source: 'ours' };
+  const ours = shownAccuracy(item.analysis);
+  if (ours) return { text: formatAccuracy(ours[color]), source: 'ours' };
   if (item.summary.sourceAccuracy) return { text: formatAccuracy(item.summary.sourceAccuracy[color]), source: 'chesscom' };
   return { text: statusText(item.analysis), source: 'status' };
 }
@@ -582,7 +666,7 @@ export function syncStatusText(s: SyncStatus, now: number): string {
 export function guestDataText(g: GuestData): string {
   const parts = [
     g.puzzles && `${g.puzzles} puzzle${g.puzzles === 1 ? '' : 's'}`,
-    g.rushRuns && `${g.rushRuns} Rush run${g.rushRuns === 1 ? '' : 's'}`,
+    g.rushRuns && `${g.rushRuns} Climb run${g.rushRuns === 1 ? '' : 's'}`,
     g.saved && `${g.saved} saved item${g.saved === 1 ? '' : 's'}`,
     g.follows && `${g.follows} follow${g.follows === 1 ? '' : 's'}`,
   ].filter(Boolean) as string[];

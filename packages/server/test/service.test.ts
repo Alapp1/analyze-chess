@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { AnalysisScheduler, createOpeningBook, NO_BOOK, parseGame, type OpeningEntry, type GameSource, type GameSummary, type ReviewEvent } from '@app/core';
+import { AnalysisScheduler, createOpeningBook, NO_BOOK, parseGame, type OpeningEntry, type GameSource, type GameSummary, type ReviewEvent, importedSummary } from '@app/core';
 import { SqliteAnalysisCache } from '../src/cache/sqlite.ts';
 import { toSummary } from '../src/chesscom.ts';
 import { AppStore, openDb } from '../src/db.ts';
-import { BadRequestError, importedSummary, LocalReviewService, NotFoundError } from '../src/service.ts';
+import { BadRequestError, LocalReviewService, NotFoundError } from '../src/service.ts';
 import { FakeEngine } from '../../core/test/helpers.ts';
 import { ccGame } from './fixtures.ts';
 
@@ -31,14 +31,14 @@ class FakeSource implements GameSource {
   }
 }
 
-function setup(opts: { db?: ReturnType<typeof openDb>; preAnalyzeCount?: number; games?: GameSummary[] } = {}) {
+function setup(opts: { db?: ReturnType<typeof openDb>; preAnalyzeCount?: number; games?: GameSummary[]; quick?: boolean } = {}) {
   const db = opts.db ?? openDb(':memory:');
   const engine = new FakeEngine();
   const cache = new SqliteAnalysisCache(db);
   const store = new AppStore(db);
-  const scheduler = new AnalysisScheduler({ engine, cache, isBook: NO_BOOK }, { nodes: 1, multiPv: 2 });
+  const scheduler = new AnalysisScheduler({ engine, cache, isBook: NO_BOOK }, { nodes: opts.quick ? 2 : 1, multiPv: 2 }, opts.quick ? { nodes: 1, multiPv: 2 } : null);
   const source = new FakeSource(opts.games ?? makeGames());
-  const service = new LocalReviewService({ source, scheduler, cache, store });
+  const service = new LocalReviewService({ source, scheduler, store });
   store.saveSettings({ username: 'Me', preAnalyzeCount: opts.preAnalyzeCount ?? 2 });
   return { db, engine, scheduler, service, source, store };
 }
@@ -149,6 +149,28 @@ describe('openGame', () => {
   });
 });
 
+describe('a game being refined', () => {
+  test('lists keep the quick accuracy, and peeking neither starts nor reorders analysis', async () => {
+    const { service, scheduler } = setup({ preAnalyzeCount: 0, quick: true });
+    expect((await service.peekGame('g1').catch((e: unknown) => e)) instanceof NotFoundError).toBe(true);
+    await service.recentGames();
+    expect((await service.peekGame('g1')).analysis).toBeNull();
+    expect(scheduler.queue()).toEqual([]);
+
+    const ready = new Promise<void>((resolve) => service.subscribe((e) => e.type === 'provisional' && e.gameId === 'g1' && resolve()));
+    await service.openGame('g1');
+    await ready;
+    await service.openGame('g2');
+    const queue = scheduler.queue();
+    const item = (await service.recentGames())[1]!;
+    expect(item.analysis).toMatchObject({ phase: 'refining', accuracy: { white: expect.any(Number), black: expect.any(Number) } });
+    expect((await service.peekGame('g1')).analysis?.provisional).toBe(true);
+    expect(scheduler.queue()).toEqual(queue);
+    await scheduler.idle();
+    expect((await service.recentGames())[1]!.analysis.state).toBe('done');
+  });
+});
+
 describe('months', () => {
   test('lists months and a month\'s games, without pre-analysis', async () => {
     const { service, scheduler } = setup();
@@ -235,7 +257,6 @@ describe('openings', () => {
     const service = new LocalReviewService({
       source: base.source,
       scheduler: base.scheduler,
-      cache: new SqliteAnalysisCache(db),
       store: base.store,
       openings: { book: createOpeningBook(entries), entries },
     });
@@ -255,7 +276,6 @@ describe('openings', () => {
     const service = new LocalReviewService({
       source: base.source,
       scheduler: base.scheduler,
-      cache: new SqliteAnalysisCache(db),
       store: base.store,
       openings: { book: createOpeningBook(entries), entries, theory },
     });

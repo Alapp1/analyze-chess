@@ -1,8 +1,9 @@
 import { filterGames, splitOpeningName, type Color, type GameFilter, type GameListItem, type Outcome } from '@app/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, navigate } from '../router.tsx';
 import { formatAccuracy, gameHref, gameRow, openingTitle, OUTCOME_TEXT } from '../viewmodel.ts';
 import { ColorTag } from './ColorTag.tsx';
+import { Refining } from './Refining.tsx';
 
 export const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
 
@@ -18,6 +19,7 @@ export function GameTable({
   emptyText,
   isNew,
   timeClass,
+  toolbar,
 }: {
   items: GameListItem[];
   username: string;
@@ -27,6 +29,8 @@ export function GameTable({
   isNew?: (item: GameListItem) => boolean;
   /** Start filtered to this time class (e.g. after clicking a rating); changing it re-applies the filter. */
   timeClass?: string | null;
+  /** Extra controls at the end of the filter row. */
+  toolbar?: ReactNode;
 }) {
   const [filter, setFilter] = useState<GameFilter>(() => (timeClass ? { timeClasses: [timeClass] } : {}));
   useEffect(() => {
@@ -66,6 +70,8 @@ export function GameTable({
               Clear
             </button>
           )}
+          {toolbar && <span className="spacer" />}
+          {toolbar}
         </div>
       )}
 
@@ -76,15 +82,15 @@ export function GameTable({
           <thead>
             <tr>
               <th>When</th>
-              <th>Type</th>
-              <th>{own ? 'You played' : `${username} played`}</th>
+              <th className="wide-only">Type</th>
+              <th className="wide-only" title={own ? 'Your color' : `${username}'s color`}>Color</th>
               <th>Opponent</th>
               <th>Result</th>
-              <th>Opening</th>
+              <th className="wide-only">Opening</th>
               <th className="num" title={`Our accuracy: ${own ? 'you' : username} / opponent`}>
                 Accuracy
               </th>
-              <th className="num" title="chess.com's accuracy, if the game was reviewed there">
+              <th className="num wide-only roomy-only" title="chess.com's accuracy, if the game was reviewed there">
                 chess.com
               </th>
             </tr>
@@ -95,31 +101,31 @@ export function GameTable({
               const href = gameHref(r.id, own ? null : username);
               return (
                 <tr key={r.id} onClick={() => navigate(href)}>
-                  <td>
+                  <td className="nowrap">
                     <Link to={href}>{r.when}</Link>
                     {isNew?.(item) && <span className="badge-new">new</span>}
                   </td>
-                  <td className="muted">{r.timeClass}</td>
-                  <td>
+                  <td className="muted wide-only">{r.timeClass}</td>
+                  <td className="wide-only">
                     <ColorTag color={r.myColor} />
                   </td>
-                  <td>
-                    {r.opponent.name} <span className="muted">({r.opponent.rating})</span>
+                  <td className="name-cell" title={r.opponent.name}>
+                    {r.opponent.name} <span className="muted">{r.opponent.rating}</span>
                   </td>
                   <td className={`outcome ${r.outcome}`}>{OUTCOME_TEXT[r.outcome]}</td>
-                  <td className="opening-cell muted" title={item.opening ? openingTitle(item.opening) : ''}>
+                  <td className="opening-cell muted wide-only" title={item.opening ? openingTitle(item.opening) : ''}>
                     {item.opening ? splitOpeningName(item.opening.name).family : ''}
                   </td>
                   <td className="num">
                     {r.accuracy ? (
-                      <>
+                      <Refining percent={r.refining}>
                         <strong>{formatAccuracy(r.accuracy.me)}</strong> <span className="muted">/ {formatAccuracy(r.accuracy.opponent)}</span>
-                      </>
+                      </Refining>
                     ) : (
                       <span className="muted">{r.status}</span>
                     )}
                   </td>
-                  <td className="num muted">
+                  <td className="num muted wide-only roomy-only">
                     {r.chesscomAccuracy ? `${formatAccuracy(r.chesscomAccuracy.me)} / ${formatAccuracy(r.chesscomAccuracy.opponent)}` : ''}
                   </td>
                 </tr>

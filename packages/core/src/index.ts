@@ -1,8 +1,10 @@
 export * from './app.ts';
+export * from './privacy.ts';
 export * from './ports.ts';
 export * from './fen.ts';
 export * from './winprob.ts';
 export * from './uci.ts';
+export * from './uci-engine.ts';
 export * from './pgn.ts';
 export * from './material.ts';
 export * from './labels.ts';
@@ -25,3 +27,4 @@ export * from './theory.ts';
 export * from './chesscom-openings.ts';
 export * from './explorer.ts';
 export * from './sync-records.ts';
+export * from './review-parts.ts';

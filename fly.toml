@@ -1,0 +1,47 @@
+# The website, accounts and sync (packages/sync) on Fly.io. Setup and deploy steps: DEPLOY.md.
+app = "postgambit" # must be unique on Fly; the address becomes https://<app>.fly.dev
+primary_region = "iad" # `fly platform regions` lists the others
+
+# Time for the last changes to reach the backup when the machine stops.
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+dockerfile = "packages/sync/Dockerfile"
+
+[env]
+PORT = "8080"
+SYNC_DB_PATH = "/data/sync.db"
+CACHE_DB_PATH = "/data/cache.db" # downloaded games, at most 1.5 GB; not backed up
+PUZZLES_DB_PATH = "/app/puzzles.db" # part of the image
+# Run without continuous backups (Fly's free plan has no storage for them). They start by themselves
+# after `fly storage create`; then remove this line, so losing the storage can't go unnoticed.
+SNAPSHOTS_ONLY = "1"
+# Resend's test sender: only reaches the Resend account's own address. Replace once there's a domain.
+EMAIL_FROM = "Postgambit <onboarding@resend.dev>"
+
+# SQLite lives on one volume, so this runs as exactly one machine.
+[mounts]
+source = "sync_data"
+destination = "/data"
+initial_size = "3gb"
+snapshot_retention = 7 # days; the privacy policy says how long backups last
+
+[http_service]
+internal_port = 8080
+force_https = true
+# Stops when nobody is using it and starts again on the next request, to keep the cost down.
+auto_stop_machines = "stop"
+auto_start_machines = true
+min_machines_running = 0
+
+[[http_service.checks]]
+grace_period = "15s"
+interval = "30s"
+timeout = "5s"
+method = "GET"
+path = "/api/health"
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "512mb"

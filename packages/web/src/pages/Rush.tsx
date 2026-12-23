@@ -13,7 +13,10 @@ import {
 } from '@app/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Nav } from '../components/Nav.tsx';
+import { PastPuzzleGrid, PastPuzzleStrip, type PastPuzzle } from '../components/PastPuzzles.tsx';
 import { PuzzleBoard, usePuzzle } from '../components/PuzzleBoard.tsx';
+import { PuzzleExplorer } from '../components/PuzzleExplorer.tsx';
+import { PuzzlesMissing } from '../components/PuzzlesMissing.tsx';
 import { formatClock, RUSH_MODE_NAMES } from '../puzzle-viewmodel.ts';
 import { Link } from '../router.tsx';
 import { usePuzzleService } from '../service.ts';
@@ -25,23 +28,37 @@ const NEXT_DELAY_WRONG = 900;
 
 type Stats = { best: Record<RushMode, number>; recent: RushRun[] };
 
+type RunResult = { best: number; isBest: boolean };
+
+/** The last finished run, so its puzzles are still there after trying one again on its own page. */
+let lastRun: { run: RushState; past: PastPuzzle[]; result: RunResult | null } | null = null;
+
 export function Rush() {
   const service = usePuzzleService();
+  const [count, setCount] = useState<number | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [run, setRun] = useState<RushState | null>(null);
+  const [run, setRun] = useState<RushState | null>(lastRun?.run ?? null);
+  /** Puzzles answered this run, in order. */
+  const [past, setPast] = useState<PastPuzzle[]>(lastRun?.past ?? []);
+  /** A past puzzle open on the board. The run, and its clock, carry on. */
+  const [open, setOpen] = useState<Puzzle | null>(null);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [result, setResult] = useState<{ best: number; isBest: boolean } | null>(null);
+  const [result, setResult] = useState<RunResult | null>(lastRun?.result ?? null);
   const [error, setError] = useState<string | null>(null);
   const prefetched = useRef<Promise<Puzzle> | null>(null);
   const used = useRef<string[]>([]);
   const runRef = useRef<RushState | null>(null);
   runRef.current = run;
+  useEffect(() => {
+    if (run?.over) lastRun = { run, past, result };
+  }, [run, past, result]);
 
   const loadStats = useCallback(() => service.rushStats().then(setStats, (e: unknown) => setError(String(e))), [service]);
   useEffect(() => {
     void loadStats();
-  }, [loadStats]);
+    service.puzzleStatus().then((s) => setCount(s.count), (e: unknown) => setError(String(e)));
+  }, [loadStats, service]);
 
   const fetchFor = useCallback(
     (index: number) => {
@@ -74,6 +91,9 @@ export function Rush() {
       const first = await fetchFor(0);
       prefetched.current = fetchFor(1);
       const s = startRush(mode, Date.now());
+      lastRun = null;
+      setPast([]);
+      setOpen(null);
       setRun(s);
       setPuzzle(first);
     } catch (e) {
@@ -103,6 +123,7 @@ export function Rush() {
       void service.recordAttempt({ puzzleId: puzzle.id, mode: 'rush', solved }).catch(() => {});
       const next = rushAnswer(cur, puzzle.id, solved, Date.now());
       setRun(next);
+      if (next.index > cur.index) setPast((p) => [...p, { puzzle, solved }]);
       if (next.over) {
         setTimeout(() => void finish(next), NEXT_DELAY_WRONG);
         return;
@@ -127,21 +148,15 @@ export function Rush() {
   // ---- Running ----
   if (run && !run.over) {
     const left = rushTimeLeft(run, now);
-    return (
-      <main className="puzzles">
-        <Nav active="rush" />
-        <div className="puzzle-grid">
-          <section className="board-col">
-            <PuzzleBoard controller={controller} />
-          </section>
-          <section className="side">
+    const hud = (
+      <>
             <div className="card rush-hud">
               <div>
                 <div className="muted small">Score</div>
                 <div className="big">{run.score}</div>
               </div>
               <div>
-                <div className="muted small">{left === null ? 'Survival' : 'Time'}</div>
+                <div className="muted small">{left === null ? 'No clock' : 'Time'}</div>
                 <div className={`big ${left !== null && left < 15_000 ? 'low' : ''}`}>{left === null ? '∞' : formatClock(left)}</div>
               </div>
             </div>
@@ -152,6 +167,41 @@ export function Rush() {
                 </span>
               ))}
             </div>
+            {past.length > 0 && (
+              <div className="card">
+                <PastPuzzleStrip past={past} openId={open?.id} onOpen={setOpen} />
+              </div>
+            )}
+      </>
+    );
+    if (open) {
+      return (
+        <main className="puzzles">
+          <Nav active="rush" />
+          <PuzzleExplorer key={open.id} puzzle={open}>
+            {hud}
+            <div className="card prompt">
+              <p>Puzzle {past.findIndex((p) => p.puzzle.id === open.id) + 1}</p>
+              {left !== null && <div className="muted small">The clock is still running.</div>}
+              <div className="actions">
+                <button className="primary" onClick={() => setOpen(null)}>
+                  Back to the run
+                </button>
+              </div>
+            </div>
+          </PuzzleExplorer>
+        </main>
+      );
+    }
+    return (
+      <main className="puzzles">
+        <Nav active="rush" />
+        <div className="puzzle-grid">
+          <section className="board-col">
+            <PuzzleBoard controller={controller} />
+          </section>
+          <section className="side">
+            {hud}
             <div className={`card prompt feedback-${controller.feedback}`}>
               <p>
                 {controller.feedback === 'wrong'
@@ -169,45 +219,83 @@ export function Rush() {
     );
   }
 
+  if (count === 0) {
+    return (
+      <main className="puzzles">
+        <Nav active="rush" />
+        <PuzzlesMissing />
+      </main>
+    );
+  }
+
+  // ---- A puzzle from the finished run ----
+  if (run && open) {
+    return (
+      <main className="puzzles">
+        <Nav active="rush" />
+        <PuzzleExplorer key={open.id} puzzle={open}>
+          <div className="card prompt">
+            <p>
+              Puzzle {past.findIndex((p) => p.puzzle.id === open.id) + 1} of {past.length}
+            </p>
+            <div className="actions">
+              <button className="primary" onClick={() => setOpen(null)}>
+                Back to results
+              </button>
+              <Link to={`/puzzles/review/${open.id}`} className="button">
+                Try again
+              </Link>
+            </div>
+          </div>
+          <div className="card">
+            <PastPuzzleStrip past={past} openId={open.id} onOpen={setOpen} />
+          </div>
+        </PuzzleExplorer>
+      </main>
+    );
+  }
+
   // ---- Lobby, with the last run's result on top ----
   return (
-    <main className="puzzles rush-lobby">
+    <main className="puzzles">
       <Nav active="rush" />
+      {!run?.over && (
+        <header className="rush-intro">
+          <h1>Climb</h1>
+          <p>Puzzles start easy and get harder. Three misses end the run.</p>
+        </header>
+      )}
       {run?.over && (
-        <div className="card rush-result">
+        <div className="rush-result">
           <div className="muted">{RUSH_MODE_NAMES[run.mode]}</div>
           <div className="huge">{run.score}</div>
           {result?.isBest && run.score > 0 ? <div className="new-best">New best!</div> : result && <div className="muted">Best: {result.best}</div>}
           <div className="muted small">
-            {run.endReason === 'time' ? 'Time is up.' : run.endReason === 'strikes' ? 'Three strikes.' : 'Run ended.'}
+            {run.endReason === 'time' ? 'Time is up.' : run.endReason === 'strikes' ? 'Three misses.' : 'Run ended.'}
           </div>
-          {run.missed.length > 0 && (
-            <div className="missed">
-              <div className="muted small">Missed puzzles. Review them, unrated:</div>
-              {run.missed.map((id, i) => (
-                <Link key={id} to={`/puzzles/review/${id}`} className="chip">
-                  Puzzle {i + 1}
-                </Link>
-              ))}
-            </div>
-          )}
+          {past.length > 0 && <PastPuzzleGrid past={past} onOpen={setOpen} />}
         </div>
       )}
 
-      <div className="modes">
-        {MODES.map((m) => (
-          <button key={m} className="card mode" onClick={() => void start(m)}>
-            <div className="mode-name">{RUSH_MODE_NAMES[m]}</div>
-            <div className="mode-best">
-              Best <strong>{stats?.best[m] ?? 0}</strong>
-            </div>
-          </button>
-        ))}
-      </div>
-      {error && <p className="error">{error}</p>}
-
+      <div className="rush-columns">
+        <div className="modes">
+          {MODES.map((m) => (
+            <button key={m} className="mode" onClick={() => void start(m)}>
+              <span className="mode-name">{RUSH_MODE_NAMES[m]}</span>
+              <span className="mode-best">
+                {stats?.best[m] ? (
+                  <>
+                    <strong>{stats.best[m]}</strong> your best
+                  </>
+                ) : (
+                  'No score yet'
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
       {stats && stats.recent.length > 0 && (
-        <table className="games recent-runs">
+        <table className="games">
           <thead>
             <tr>
               <th>When</th>
@@ -226,6 +314,8 @@ export function Rush() {
           </tbody>
         </table>
       )}
+      </div>
+      {error && <p className="error">{error}</p>}
     </main>
   );
 }

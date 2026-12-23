@@ -8,7 +8,7 @@ import {
   type RushMode,
   type RushRun,
 } from '@app/core';
-import type { AppStore } from './db.ts';
+import type { PersonalStore } from './db.ts';
 import type { PuzzleDb } from './puzzles.ts';
 import { BadRequestError, NotFoundError } from './service.ts';
 
@@ -24,7 +24,7 @@ export class PuzzlesNotImportedError extends Error {
 export class LocalPuzzleService implements PuzzleService {
   constructor(
     private puzzles: PuzzleDb | null,
-    private store: AppStore,
+    private store: PersonalStore,
     private now: () => number = Date.now,
   ) {}
 

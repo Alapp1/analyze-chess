@@ -2,13 +2,15 @@ import type { Puzzle, PuzzleProfile } from '@app/core';
 import { useCallback, useEffect, useState } from 'react';
 import { Nav } from '../components/Nav.tsx';
 import { PuzzleBoard, usePuzzle } from '../components/PuzzleBoard.tsx';
+import { PuzzleExplorer } from '../components/PuzzleExplorer.tsx';
+import { PuzzlesMissing } from '../components/PuzzlesMissing.tsx';
 import { filterableThemes, puzzlePrompt, ratingDelta, themeName } from '../puzzle-viewmodel.ts';
 import { Link } from '../router.tsx';
 import { puzzleRecordText } from '../viewmodel.ts';
 import { usePuzzleService } from '../service.ts';
 
 /**
- * Endless rated puzzles. With `reviewId`, shows that one puzzle unrated (reviewing a rush miss).
+ * Endless rated puzzles. With `reviewId`, shows that one puzzle unrated (trying one from a run again).
  */
 export function Puzzles({ reviewId }: { reviewId?: string }) {
   const service = usePuzzleService();
@@ -23,6 +25,7 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
   const [hintShown, setHintShown] = useState(false);
   /** Practice replay of a finished puzzle: never rated. */
   const [retrying, setRetrying] = useState(false);
+  const [exploring, setExploring] = useState(false);
 
   useEffect(() => {
     service.puzzleStatus().then((s) => setCount(s.count), (e: unknown) => setError(String(e)));
@@ -37,6 +40,7 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
       setDelta(null);
       setHintShown(false);
       setRetrying(false);
+      setExploring(false);
       try {
         setPuzzle(reviewId ? await service.getPuzzle(reviewId) : await service.nextPuzzle({ rating, theme: theme || undefined, mode: 'normal' }));
       } catch (err) {
@@ -71,17 +75,32 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
     return (
       <main className="puzzles">
         <Nav active="puzzles" />
-        <div className="card empty">
-          <h2>Puzzles aren't set up yet</h2>
-          <p>Import the Lichess puzzle database (a few hundred MB download, a few minutes to import):</p>
-          <pre>bun run import-puzzles</pre>
-          <p className="muted">Then restart the app.</p>
-        </div>
+        <PuzzlesMissing />
       </main>
     );
   }
 
   const done = finished !== null;
+  if (exploring && puzzle) {
+    return (
+      <main className="puzzles">
+        <Nav active="puzzles" />
+        <PuzzleExplorer key={puzzle.id} puzzle={puzzle}>
+          <div className="card prompt">
+            <p>Exploring this puzzle</p>
+            <div className="actions">
+              <button onClick={() => setExploring(false)}>Back to puzzle</button>
+              {!reviewId && (
+                <button className="primary" onClick={() => void next(profile?.rating ?? 1500)}>
+                  Next puzzle
+                </button>
+              )}
+            </div>
+          </div>
+        </PuzzleExplorer>
+      </main>
+    );
+  }
   return (
     <main className="puzzles">
       <Nav active="puzzles" />
@@ -93,9 +112,9 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
         <section className="side">
           {reviewId ? (
             <div className="card">
-              <div className="muted small">Reviewing a missed puzzle (unrated)</div>
-              <Link to="/rush" className="button">
-                ← Back to Rush
+              <div className="muted small">Trying a puzzle again (unrated)</div>
+              <Link to="/climb" className="button">
+                Back to Climb
               </Link>
             </div>
           ) : (
@@ -134,6 +153,9 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
                   }}
                 >
                   Retry
+                </button>
+                <button onClick={() => setExploring(true)} title="Try other moves with the engine">
+                  Explore
                 </button>
                 {!reviewId && (
                   <button className="primary" onClick={() => void next(profile?.rating ?? 1500)}>

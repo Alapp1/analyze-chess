@@ -1,10 +1,25 @@
 import { isValidUsername, sameUser, type PlayerProfile, type Session, type Settings } from '@app/core';
-import { useState, type FormEvent } from 'react';
-import { Link, navigate } from '../router.tsx';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { WEBSITE } from '../mode.ts';
+import { navigate } from '../router.tsx';
 import { usePlayersService, useService } from '../service.ts';
+import { currentTheme, setTheme, THEMES, type Theme } from '../theme.ts';
+import { withTransition } from '../transition.ts';
 import { profileRatings } from '../viewmodel.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { AccountSection } from '../components/AccountSection.tsx';
+import { Nav } from '../components/Nav.tsx';
+
+/** First run has nowhere to go yet, so it's just the form; Settings has the header like every other page. */
+function SetupPage({ nav, children }: { nav: boolean; children: ReactNode }) {
+  if (!nav) return <main className="setup">{children}</main>;
+  return (
+    <main className="settings-page">
+      <Nav active="settings" />
+      <div className="setup">{children}</div>
+    </main>
+  );
+}
 
 /**
  * First run: "What's your chess.com username?", then "Is this you?" with their avatar and ratings.
@@ -19,6 +34,12 @@ export function Setup({ settings, session, onSaved, onSession }: { settings: Set
   const [confirming, setConfirming] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [theme, setThemeState] = useState(currentTheme);
+  /** Applies right away; Save is for the settings above it. */
+  const chooseTheme = (t: Theme) => {
+    setThemeState(t);
+    withTransition(() => setTheme(t));
+  };
 
   async function save(name: string) {
     const saved = await service.saveSettings({ username: name, preAnalyzeCount: count });
@@ -61,7 +82,7 @@ export function Setup({ settings, session, onSaved, onSession }: { settings: Set
   if (confirming) {
     const ratings = profileRatings(confirming);
     return (
-      <main className="setup">
+      <SetupPage nav={!firstRun}>
         <div className="card confirm-player">
           <h1>Is this you?</h1>
           <div className="confirm-profile">
@@ -92,20 +113,20 @@ export function Setup({ settings, session, onSaved, onSession }: { settings: Set
             </button>
           </div>
         </div>
-      </main>
+      </SetupPage>
     );
   }
 
   return (
-    <main className="setup">
+    <SetupPage nav={!firstRun}>
       <form onSubmit={submit} className="card">
         {firstRun ? <h1>What’s your chess.com username?</h1> : <h1>Settings</h1>}
-        {firstRun && <p className="muted small">Your recent games will be listed and analyzed automatically. No chess.com login needed.</p>}
+        {firstRun && <p className="muted small">{WEBSITE ? 'Your recent games will be listed, ready to review.' : 'Your recent games will be listed and analyzed automatically.'} No chess.com login needed.</p>}
         <label>
           chess.com username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. AidenLapp" autoFocus required />
+          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Your username" autoFocus required />
         </label>
-        {!firstRun && (
+        {!firstRun && !WEBSITE && (
           <label>
             Pre-analyze the newest
             <span className="inline">
@@ -113,20 +134,23 @@ export function Setup({ settings, session, onSaved, onSession }: { settings: Set
             </span>
           </label>
         )}
+        {!firstRun && (
+          <fieldset className="theme-choice">
+            <legend>Appearance</legend>
+            {THEMES.map((t) => (
+              <label key={t.id}>
+                <input type="radio" name="theme" checked={theme === t.id} onChange={() => chooseTheme(t.id)} />
+                {t.label}
+              </label>
+            ))}
+          </fieldset>
+        )}
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>
           {busy ? 'Checking…' : firstRun ? 'Continue' : 'Save'}
         </button>
         {!firstRun && <AccountSection session={session} onSession={onSession} />}
-        {!firstRun && (
-          <Link to="/" className="muted small about-link">
-            ← Home
-          </Link>
-        )}
-        <Link to="/about" className="muted small about-link">
-          About, license and credits
-        </Link>
       </form>
-    </main>
+    </SetupPage>
   );
 }

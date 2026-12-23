@@ -1,5 +1,10 @@
 // Pure view logic for puzzles and rush.
-import type { Color, RushMode } from '@app/core';
+import { turnOf, type Color, type Puzzle, type RushMode } from '@app/core';
+
+/** The solver's color: the side NOT to move in the puzzle's FEN (the opponent moves first). */
+export function puzzlePlayer(puzzle: Puzzle): Color {
+  return turnOf(puzzle.fen) === 'white' ? 'black' : 'white';
+}
 
 /** "2:05" for a clock; rounds up so 0:00 only shows when time is really up. */
 export function formatClock(ms: number): string {
@@ -58,4 +63,4 @@ export function puzzlePrompt(feedback: PuzzleFeedback, player: Color): string {
   }
 }
 
-export const RUSH_MODE_NAMES: Record<RushMode, string> = { '3min': '3 minutes', '5min': '5 minutes', survival: 'Survival' };
+export const RUSH_MODE_NAMES: Record<RushMode, string> = { '3min': '3 minutes', '5min': '5 minutes', survival: 'No clock' };
