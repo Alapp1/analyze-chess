@@ -15,7 +15,7 @@ import {
 import type { LiveListener } from './games.ts';
 import type { LabeledMove } from './labels.ts';
 import type { ParsedGame } from './pgn.ts';
-import type { EngineSettings, PositionEval } from './ports.ts';
+import type { Engine, EngineSettings, PositionEval } from './ports.ts';
 
 /** `open`: the game on screen. `background`: pre-analysis. Live eval runs above both. */
 export type Priority = 'open' | 'background';
@@ -65,16 +65,40 @@ interface Job {
   priority: Priority;
   /** Ordering: open jobs run most-recently-opened first; background jobs run in enqueue order. */
   order: number;
-  checkedCache: boolean;
+  cacheCheck: 'todo' | 'running' | 'done';
+  /** Engines working on this job right now. */
+  active: number;
   /** Full-analysis evaluations, in order from the start. */
   positions: PositionEval[];
   /** Quick-pass evaluations by position, for positions the full analysis hasn't reached. */
   quick: (PositionEval | undefined)[];
+  /** What the engines have taken on, and results that finished before an earlier position's. */
+  full: PassProgress;
+  quickPass: PassProgress;
   /** The analysis from the quick pass, once every position has an evaluation. */
   provisional: GameAnalysis | null;
   promise: Promise<GameAnalysis>;
   resolve: (a: GameAnalysis) => void;
   reject: (e: Error) => void;
+}
+
+/** One pass over a job's positions, which several engines may finish out of order. */
+interface PassProgress {
+  taken: Set<number>;
+  ready: Map<number, PositionEval>;
+}
+
+type Work = { kind: 'cache' } | { kind: 'quick' | 'full'; index: number };
+
+/** One engine and what it's doing. */
+interface Lane {
+  engine: Engine;
+  running: boolean;
+  searching: { kind: 'game' } | { kind: 'live'; token: number } | null;
+  /** Set when a game search was stopped to make way for live eval; its result is thrown away. */
+  preempted: boolean;
+  /** A helper whose engine failed: it sits out until the next game is queued. */
+  failed: boolean;
 }
 
 interface LiveRequest {
@@ -85,36 +109,39 @@ interface LiveRequest {
 }
 
 /**
- * Runs everything on a single engine, one search at a time:
+ * Runs everything on one engine, or on a main engine plus helpers, one search at a time on each:
  * 1. live eval (the position you're exploring), 2. the open game, 3. pre-analysis.
  *
  * Game analysis is split per position, so a newly opened game takes over after the current
- * position's search. A live request takes over immediately: the running game search is stopped
- * and its (shallow) result discarded, then that position is redone later. Paused jobs resume
- * exactly where they stopped.
+ * searches. Helpers take the next positions of the same game; results are still reported in game
+ * order. A live request takes over the main engine immediately: its running game search is stopped
+ * and its (shallow) result discarded, then that position is redone later. Helpers carry on with
+ * the game meanwhile. Paused jobs resume exactly where they stopped.
  */
 export class AnalysisScheduler {
   private jobs = new Map<string, Job>();
   private seq = 0;
-  private running = false;
-  private current: Job | null = null;
+  private main: Lane;
+  private lanes: Lane[];
   private listeners = new Set<(e: SchedulerEvent) => void>();
   private idleWaiters: (() => void)[] = [];
   private live: LiveRequest | null = null;
-  /** What the engine is searching right now. */
-  private searching: { kind: 'game' } | { kind: 'live'; token: number } | null = null;
-  /** Set when a game search was stopped to make way for live eval; its result is thrown away. */
-  private gameSearchPreempted = false;
 
   /**
    * `settings` is the full analysis (with `easy` rules to spend less on easy positions); `quick`,
    * when given, is a fast first pass run for games opened on screen, so their review shows at once.
+   * `helpers` are more engines of the same build as `deps.engine`, to analyze positions in parallel.
    */
   constructor(
     private deps: AnalyzeDeps,
     readonly settings: EngineSettings,
     readonly quick: EngineSettings | null = null,
-  ) {}
+    helpers: Engine[] = [],
+  ) {
+    const lane = (engine: Engine): Lane => ({ engine, running: false, searching: null, preempted: false, failed: false });
+    this.main = lane(deps.engine);
+    this.lanes = [this.main, ...helpers.map(lane)];
+  }
 
   subscribe(listener: (e: SchedulerEvent) => void): () => void {
     this.listeners.add(listener);
@@ -160,6 +187,7 @@ export class AnalysisScheduler {
       if (priority === 'open') {
         existing.priority = 'open';
         existing.order = ++this.seq;
+        this.wake();
       }
       return existing.promise;
     }
@@ -177,9 +205,12 @@ export class AnalysisScheduler {
       fens: gamePositions(game),
       priority,
       order: ++this.seq,
-      checkedCache: false,
+      cacheCheck: 'todo',
+      active: 0,
       positions: [],
       quick: [],
+      full: { taken: new Set(), ready: new Map() },
+      quickPass: { taken: new Set(), ready: new Map() },
       provisional: null,
       promise,
       resolve,
@@ -187,7 +218,8 @@ export class AnalysisScheduler {
     };
     this.jobs.set(gameId, job);
     this.emit({ type: 'queued', gameId, priority });
-    void this.pump();
+    for (const lane of this.lanes) lane.failed = false;
+    this.wake();
     return promise;
   }
 
@@ -203,12 +235,12 @@ export class AnalysisScheduler {
     }
     const token = ++this.seq;
     this.live = { token, fen, settings, listener };
-    if (this.searching?.kind === 'game') this.gameSearchPreempted = true;
-    if (this.searching) this.deps.engine.stop();
-    void this.pump();
+    if (this.main.searching?.kind === 'game') this.main.preempted = true;
+    if (this.main.searching) this.main.engine.stop();
+    this.wake();
     return () => {
       if (this.live?.token === token) this.live = null;
-      if (this.searching?.kind === 'live' && this.searching.token === token) this.deps.engine.stop();
+      if (this.main.searching?.kind === 'live' && this.main.searching.token === token) this.main.engine.stop();
     };
   }
 
@@ -217,7 +249,7 @@ export class AnalysisScheduler {
     if (!job) return null;
     const phase = this.phaseOf(job);
     return {
-      state: job === this.current ? 'running' : 'queued',
+      state: job.active > 0 ? 'running' : 'queued',
       priority: job.priority,
       phase,
       done: phase === 'quick' ? this.best(job).length : job.positions.length,
@@ -265,7 +297,7 @@ export class AnalysisScheduler {
 
   /** Resolves when there's no work left, live searches included (for tests and shutdown). */
   idle(): Promise<void> {
-    if (!this.running && this.jobs.size === 0 && !this.live) return Promise.resolve();
+    if (!this.lanes.some((l) => l.running) && this.jobs.size === 0 && !this.live) return Promise.resolve();
     return new Promise((resolve) => this.idleWaiters.push(resolve));
   }
 
@@ -276,41 +308,61 @@ export class AnalysisScheduler {
     return [...open, ...background];
   }
 
-  private async pump(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+  /** Starts every engine that's idle; those with nothing to do stop again at once. */
+  private wake(): void {
+    for (const lane of this.lanes) if (!lane.running && !lane.failed) void this.run(lane);
+  }
+
+  private async run(lane: Lane): Promise<void> {
+    lane.running = true;
     try {
-      for (;;) {
-        if (this.live) {
-          this.current = null;
+      while (!lane.failed) {
+        if (lane === this.main && this.live) {
           await this.runLive(this.live);
           continue;
         }
-        const job = this.ordered()[0];
-        if (!job) break;
-        this.current = job;
-        await this.step(job);
+        const next = this.nextWork();
+        if (!next) break;
+        next.job.active++;
+        try {
+          await this.step(lane, next.job, next.work);
+        } finally {
+          next.job.active--;
+        }
       }
     } finally {
-      this.current = null;
-      this.running = false;
-      const waiters = this.idleWaiters.splice(0);
-      for (const w of waiters) w();
+      lane.running = false;
+      if (!this.lanes.some((l) => l.running)) for (const w of this.idleWaiters.splice(0)) w();
     }
+  }
+
+  /** The most urgent work no engine has taken yet. */
+  private nextWork(): { job: Job; work: Work } | null {
+    for (const job of this.ordered()) {
+      if (job.cacheCheck === 'todo') return { job, work: { kind: 'cache' } };
+      if (job.cacheCheck === 'running') continue;
+      for (const kind of this.wantsQuick(job) ? (['quick', 'full'] as const) : (['full'] as const)) {
+        const { taken, ready } = kind === 'quick' ? job.quickPass : job.full;
+        for (let index = job.positions.length; index < job.fens.length; index++) {
+          if (!taken.has(index) && !ready.has(index) && !(kind === 'quick' && job.quick[index])) return { job, work: { kind, index } };
+        }
+      }
+    }
+    return null;
   }
 
   private async runLive(req: LiveRequest): Promise<void> {
     const isCurrent = () => this.live?.token === req.token;
-    this.searching = { kind: 'live', token: req.token };
+    this.main.searching = { kind: 'live', token: req.token };
     try {
-      const result = await this.deps.engine.analyze(req.fen, req.settings, (partial) => {
+      const result = await this.main.engine.analyze(req.fen, req.settings, (partial) => {
         if (isCurrent()) req.listener(partial, false);
       });
       if (isCurrent()) req.listener(result, true);
     } catch {
       // Engine failure during live eval: drop the request; game jobs report their own errors.
     } finally {
-      this.searching = null;
+      this.main.searching = null;
       if (isCurrent()) this.live = null;
     }
   }
@@ -320,7 +372,7 @@ export class AnalysisScheduler {
    * preempt (then null). The quick pass also takes any better cached result; the full pass spends
    * less on easy positions and may stop early when the search has settled.
    */
-  private async evaluate(job: Job, index: number, quick: boolean): Promise<PositionEval | null> {
+  private async evaluate(lane: Lane, job: Job, index: number, quick: boolean): Promise<PositionEval | null> {
     const fen = job.fens[index]!;
     const terminal = terminalState(fen);
     if (terminal) return { fen, lines: [], terminal };
@@ -332,21 +384,21 @@ export class AnalysisScheduler {
       const cached = await this.deps.cache?.getPosition(key);
       if (cached) return cached;
     }
-    if (this.live) return null; // live eval arrived meanwhile; let it go first
+    if (lane === this.main && this.live) return null; // live eval arrived meanwhile; let it go first
     const nodes = quick ? settings.nodes : analysisBudget(job.game, index, this.deps.isBook, settings);
     const easy = !quick && settings.easy && nodes === settings.nodes ? settings.easy : null;
     let ev: PositionEval | null;
     if (easy?.mode === 'restart') {
       // A search of exactly `stopAfter` nodes; settled → done, else search again with the full budget.
       let earlier: PositionEval | null = null;
-      ev = await this.search(fen, { nodes: easy.stopAfter, multiPv: settings.multiPv }, (partial, used) => {
+      ev = await this.search(lane, fen, { nodes: easy.stopAfter, multiPv: settings.multiPv }, (partial, used) => {
         if (!earlier && used >= easy.stopAfter / 2 && partial.lines.length) earlier = partial;
       });
-      if (ev && earlier && !settledBetween(earlier, ev, easy)) ev = await this.search(fen, { nodes, multiPv: settings.multiPv });
+      if (ev && earlier && !settledBetween(earlier, ev, easy)) ev = await this.search(lane, fen, { nodes, multiPv: settings.multiPv });
     } else {
       const early = easy ? new EarlyStop(easy) : null;
-      ev = await this.search(fen, { nodes, multiPv: settings.multiPv }, (partial, used) => {
-        if (early?.update(partial, used) && !this.gameSearchPreempted) this.deps.engine.stop();
+      ev = await this.search(lane, fen, { nodes, multiPv: settings.multiPv }, (partial, used) => {
+        if (early?.update(partial, used) && !lane.preempted) lane.engine.stop();
       });
     }
     if (!ev) return null;
@@ -355,39 +407,54 @@ export class AnalysisScheduler {
   }
 
   /** One game search; null when live eval preempted it. */
-  private async search(fen: string, settings: EngineSettings, onInfo?: (partial: PositionEval, nodes: number) => void): Promise<PositionEval | null> {
-    this.searching = { kind: 'game' };
-    this.gameSearchPreempted = false;
+  private async search(lane: Lane, fen: string, settings: EngineSettings, onInfo?: (partial: PositionEval, nodes: number) => void): Promise<PositionEval | null> {
+    lane.searching = { kind: 'game' };
+    lane.preempted = false;
     let ev: PositionEval;
     try {
-      ev = await this.deps.engine.analyze(fen, settings, onInfo);
+      ev = await lane.engine.analyze(fen, settings, onInfo);
     } finally {
-      this.searching = null;
+      lane.searching = null;
     }
-    return this.gameSearchPreempted ? null : ev;
+    return lane.preempted ? null : ev;
   }
 
-  /** Does one unit of work on `job`: a cache check, or one position (quick pass first for open games). */
-  private async step(job: Job): Promise<void> {
+  /** Does one unit of work on `job`: the cache check, or one position of a pass. */
+  private async step(lane: Lane, job: Job, work: Work): Promise<void> {
     try {
-      if (!job.checkedCache) {
-        job.checkedCache = true;
+      if (work.kind === 'cache') {
+        job.cacheCheck = 'running';
         const cached = await this.cachedGame(job.game);
         if (cached) return this.complete(job, cached);
+        job.cacheCheck = 'done';
+        return this.wake(); // the helpers can start on its positions
       }
-      if (this.wantsQuick(job)) return await this.stepQuick(job);
-      const index = job.positions.length;
-      const ev = await this.evaluate(job, index, false);
-      if (!ev) return; // preempted by live eval; this position is redone next time
-      job.positions.push(ev);
-      job.quick[index] = undefined;
-      this.emitProgress(job, index, ev, job.provisional ? 'refining' : 'full', job.positions.length);
-      if (job.positions.length === job.fens.length) {
+      const pass = work.kind === 'quick' ? job.quickPass : job.full;
+      pass.taken.add(work.index);
+      let ev: PositionEval | null;
+      try {
+        ev = await this.evaluate(lane, job, work.index, work.kind === 'quick');
+      } finally {
+        pass.taken.delete(work.index);
+      }
+      if (this.jobs.get(job.id) !== job) return; // it failed on another engine meanwhile
+      if (!ev) return this.wake(); // preempted by live eval: a helper may redo this position now
+      pass.ready.set(work.index, ev);
+      this.publish(job);
+      // Only a full result can finish the game; a leftover quick one may arrive while it's being saved.
+      if (work.kind === 'full' && job.positions.length === job.fens.length) {
         const analysis = finishAnalysis(job.game, job.positions, this.deps, this.settings);
         await this.deps.cache?.putGame(analysis.key, analysis);
         this.complete(job, analysis);
       }
     } catch (err) {
+      if (this.jobs.get(job.id) !== job) return;
+      if (lane !== this.main) {
+        // The game doesn't depend on a helper: the other engines take over its work.
+        lane.failed = true;
+        if (job.cacheCheck === 'running') job.cacheCheck = 'todo';
+        return this.wake();
+      }
       this.jobs.delete(job.id);
       const message = err instanceof Error ? err.message : String(err);
       this.emit({ type: 'error', gameId: job.id, message });
@@ -395,17 +462,29 @@ export class AnalysisScheduler {
     }
   }
 
-  private async stepQuick(job: Job): Promise<void> {
-    let index = job.positions.length;
-    while (index < job.fens.length && job.quick[index]) index++;
-    if (index < job.fens.length) {
-      const ev = await this.evaluate(job, index, true);
-      if (!ev) return;
-      job.quick[index] = ev;
-      this.emitProgress(job, index, ev, 'quick', this.best(job).length);
-      if (index < job.fens.length - 1) return;
+  /** Reports finished positions, each once every earlier one is in, then the quick review when it's complete. */
+  private publish(job: Job): void {
+    for (;;) {
+      let index = job.positions.length;
+      const full = job.full.ready.get(index);
+      if (full) {
+        job.full.ready.delete(index);
+        job.positions.push(full);
+        job.quick[index] = undefined;
+        const phase = this.phaseOf(job);
+        this.emitProgress(job, index, full, phase, phase === 'quick' ? this.best(job).length : job.positions.length);
+        continue;
+      }
+      if (!this.wantsQuick(job)) return;
+      while (job.quick[index]) index++;
+      const quick = job.quickPass.ready.get(index);
+      if (!quick) break;
+      job.quickPass.ready.delete(index);
+      job.quick[index] = quick;
+      this.emitProgress(job, index, quick, 'quick', this.best(job).length);
     }
     const best = this.best(job);
+    if (best.length < job.fens.length) return;
     job.provisional = { ...finishAnalysis(job.game, best, this.deps, this.quick!), provisional: true };
     this.emit({ type: 'provisional', gameId: job.id, analysis: job.provisional });
   }

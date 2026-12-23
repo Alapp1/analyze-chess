@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseGame, UciEngine, type GameListItem, type GameSummary, type GameView, type ReviewEvent, type ReviewService } from '@app/core';
 import { FakeEngine, MemoryCache } from '../../core/test/helpers.ts';
-import { BrowserEngine } from '../src/website/engine.ts';
+import { BrowserEngine, browserEngines, engineCount } from '../src/website/engine.ts';
 import { BrowserReviewService } from '../src/website/review.ts';
 import type { Accuracy, BrowserStorage } from '../src/website/storage.ts';
 
@@ -122,6 +122,32 @@ describe('BrowserEngine', () => {
     engine.stop();
     expect((await search).lines).toEqual([]);
     expect(w.sent.some((c) => c.startsWith('go'))).toBe(false);
+  });
+});
+
+describe('several engines', () => {
+  test('two cores stay free, and phones run fewer', () => {
+    expect([undefined, 1, 2, 4, 8, 10, 32].map((c) => engineCount(c, false))).toEqual([1, 1, 1, 2, 6, 8, 8]);
+    expect([undefined, 4, 6, 8].map((c) => engineCount(c, true))).toEqual([1, 2, 3, 3]);
+  });
+
+  test('helpers wait for the main engine, so it is downloaded once', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    let release = () => {};
+    const { engine, helpers } = browserEngines(2, () => {
+      const w = fakeWorker();
+      if (workers.push(w) === 1) {
+        const post = w.postMessage;
+        w.postMessage = (c) => (c === 'uci' ? void (release = () => post(c)) : post(c));
+      }
+      return w as unknown as Worker;
+    });
+    const searches = [engine, helpers[0]!].map((e) => e.analyze(START, { nodes: 1000, multiPv: 1 }));
+    await Bun.sleep(5);
+    expect(workers).toHaveLength(1);
+    release();
+    for (const r of await Promise.all(searches)) expect(r.lines).toHaveLength(1);
+    expect(workers).toHaveLength(2);
   });
 });
 

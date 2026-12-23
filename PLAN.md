@@ -425,7 +425,8 @@ As built:
 
 **Email and account deletion (2026-12-23): built.**
 - **Email:** Resend, over its HTTP API (`ResendMailer`), chosen by `RESEND_API_KEY` and `EMAIL_FROM`. In development without a key, emails print to the console; elsewhere the service refuses to start without one. One retry with an idempotency key. Sending happens in the background, so response times don't reveal which addresses have accounts, and failures are logged without addresses. Signing in with an unconfirmed address sends a new link.
-- **No domain yet:** Resend's test sender (`onboarding@resend.dev`) only delivers to the Resend account's own address. That's enough to test. A domain is needed before anyone else can sign up with email.
+- **No domain yet:** Resend's test sender (`onboarding@resend.dev`) only delivers to the Resend account's own address. That's enough to test. A domain is needed before anyone else can sign up with email. Until then the Create account form says so (`emailTesting` in `/api/config`).
+- **Signing up with a taken address** looks the same on the page, and the email says to sign in or reset the password. It doesn't confirm the address, since someone else may have signed up with it first.
 - **Changing the hostname later breaks passkeys** (they're bound to it) and needs a new Google redirect URI, so settle the domain before inviting people.
 - **Deletion:** on the account page, needing the password, or a sign-in within the last day for accounts without one. It removes the user, sessions, sign-in methods, two-factor secrets, passkeys, pending codes and all synced records, then sends a last email. SQLite's foreign keys are off, so `removeUserRows` does this explicitly. A sync already under way can't write records back. Devices become signed out and keep their local copy.
 
@@ -460,7 +461,11 @@ As built:
   - **Puzzles:** about 507,000 of the 6.2 million (`bun run web-puzzles`, 97 MB), shipped in the image. A puzzle someone solved in the local app may be missing from it, and then can't be reopened on the website.
   - **Coming back to a page** (`web/src/returns.ts`): lists, settings and follows load again quietly when the window is returned to, at most every 10 seconds. The puzzle on the board stays.
   - **Climb on several devices** (`web/src/climb-run.ts`): the clock stops while the page is hidden. The newest copy of a run counts, and a page whose run was continued elsewhere doesn't record a score.
-  - **Not done:** several engine threads or workers for speed.
+  - **Several engines per game (2026-12-23):** the scheduler takes helper engines and gives each its own position. Results are still reported in game order. Live eval takes over the main engine only; a helper that crashes sits out while the others finish its work. The website runs one worker per core except two, at most 8, and at most 3 on touch devices (`engineCount`). Separate workers need no special headers, unlike a multithreaded engine.
+    - Measured on an M1 Pro, with the website's engine under Bun rather than a browser: a 60-ply game went from 6.4 s to 1.0 s for the quick review and from 47.4 s to 8.1 s in full, with 8 workers instead of 1.
+    - Positions no longer always follow each other on one hash table. On 30 positions at 1M nodes, the average win% difference from a native 4M search was 2.69 points with 6 workers and 2.56 with one.
+    - The local app keeps one engine with 9 threads: 8 native engines with one thread each were slower (17.0 s against 12.5 s for 40 positions at 1M nodes).
+  - **No Stockfish on the server (decided 2026-12-23):** the site runs on one shared CPU that stops when idle, and every visitor would share it. Visitors' own computers are faster and cost nothing. Reconsider if phones are too slow.
   - **Engine measurements (2026-12-23, 8-core Linux desktop, 16 positions, Node rather than a browser):** Stockfish 19 lite (npm `stockfish` 19.0.1, 1.7 MB) searches about 690k nodes/s on one thread and 3.0M on four; native Stockfish does 820k on one thread. At 1M nodes the lite engine's average win% differed from a 6M native search by 1.3–1.5 points, against 1.0 for native at 1M. The full network is 94 MB, too big to download. Four threads need the page to send `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, which chess.com's avatar images may not load under.
 - **iOS (later):** keeps its own copy for offline use and syncs like the local app.
 

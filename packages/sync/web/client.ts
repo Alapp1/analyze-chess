@@ -10,11 +10,13 @@ export const authClient = createAuthClient({
 
 export interface ServiceConfig {
   google: boolean;
+  /** Email only reaches the person running the service, so nobody else can confirm an address. */
+  emailTesting: boolean;
 }
 
 export async function getConfig(): Promise<ServiceConfig> {
   const res = await fetch('/api/config');
-  return res.ok ? ((await res.json()) as ServiceConfig) : { google: false };
+  return res.ok ? ((await res.json()) as ServiceConfig) : { google: false, emailTesting: false };
 }
 
 /** Error text from a Better Auth result. */

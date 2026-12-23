@@ -25,8 +25,8 @@ import {
 } from '@app/core';
 import type { BrowserStorage } from './storage.ts';
 
-// Smaller budgets than the local app's: one thread, on whatever device this is. On a desktop the
-// first review takes about 10 seconds and the full one about a minute.
+// Smaller budgets than the local app's, for whatever device this is. A game's positions are spread
+// over several engines (`engineCount`), so the time depends on how many cores there are.
 const FULL_NODES = 1_000_000;
 const FULL: EngineSettings = { nodes: FULL_NODES, multiPv: 3, easy: easyRulesFor(FULL_NODES) };
 const QUICK: EngineSettings = { nodes: 100_000, multiPv: 3 };
@@ -42,13 +42,15 @@ export class BrowserReviewService implements ReviewService {
     private http: ReviewService,
     private engine: Engine,
     private storage: BrowserStorage,
+    /** More engines like `engine`, to analyze a game's positions in parallel. */
+    private helpers: Engine[] = [],
   ) {}
 
   /** The scheduler needs the opening book, to tell book moves. */
   private getScheduler(): Promise<AnalysisScheduler> {
     if (!this.scheduler) {
       this.scheduler = this.openingBook().then((entries) => {
-        const scheduler = new AnalysisScheduler({ engine: this.engine, cache: this.storage, isBook: createOpeningBook(entries).isBook }, FULL, QUICK);
+        const scheduler = new AnalysisScheduler({ engine: this.engine, cache: this.storage, isBook: createOpeningBook(entries).isBook }, FULL, QUICK, this.helpers);
         scheduler.subscribe((e) => {
           if (e.type === 'done') void this.storage.putAccuracy(this.accuracyKey(e.gameId), e.analysis.accuracy);
           for (const event of reviewEvents(e)) for (const l of this.listeners) l(event);

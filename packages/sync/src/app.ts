@@ -6,7 +6,8 @@
 //   POST /api/sync     ← SyncRequest → SyncResponse   (signed in)
 //   POST /api/app-auth/code   ← { redirect_uri, code_challenge }  → { code }   (signed in, same origin)
 //   POST /api/app-auth/token  ← { code, code_verifier, redirect_uri } → { token, user }
-//   GET  /api/config   → { google }   (which sign-in buttons the pages show)
+//   GET  /api/config   → { google, emailTesting }   (which sign-in buttons the pages show, and
+//                      whether email only reaches the person running the service)
 //   GET  /api/health   → { ok: true }
 //   anything else      → the website (website.ts)
 import { parseSyncRequest, SyncValidationError } from '@app/core';
@@ -20,14 +21,14 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 /** Bodies above this are refused before parsing (500 changes × 32 KB fits comfortably). */
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
 
-export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, options: { google?: boolean; website?: (req: Request) => Promise<Response> } = {}) {
+export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, options: { google?: boolean; emailTesting?: boolean; website?: (req: Request) => Promise<Response> } = {}) {
   const publicOrigin = new URL(auth.options.baseURL).origin;
   return async function fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname;
     try {
       if (path.startsWith('/api/auth/')) return await auth.handler(req);
       if (path === '/api/health') return json({ ok: true });
-      if (path === '/api/config') return json({ google: !!options.google });
+      if (path === '/api/config') return json({ google: !!options.google, emailTesting: !!options.emailTesting });
       if (appAuth && path === '/api/app-auth/code' && req.method === 'POST') {
         // Cookie-authenticated: only the service's own pages may ask (blocks cross-site requests).
         // Compared with the public address: behind Fly's proxy, req.url says http.

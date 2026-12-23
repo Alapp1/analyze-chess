@@ -5,13 +5,14 @@ import { ClimbRemoteContext, type ClimbRemote } from '../climb-run.ts';
 import { beforeRefresh } from '../returns.ts';
 import { PlayersServiceContext, ServiceContext, SessionServiceContext } from '../service.ts';
 import { AccountStorage, HttpKept } from './account.ts';
-import { BrowserEngine } from './engine.ts';
+import { browserEngines, engineCount } from './engine.ts';
 import { BrowserReviewService } from './review.ts';
 import { IndexedDbStorage } from './storage.ts';
 
 const kept = new HttpKept();
 const storage = new AccountStorage(new IndexedDbStorage(), kept);
-const review = new BrowserReviewService(new HttpReviewService(), new BrowserEngine(), storage);
+const { engine, helpers } = browserEngines(engineCount(navigator.hardwareConcurrency, matchMedia('(pointer: coarse)').matches));
+const review = new BrowserReviewService(new HttpReviewService(), engine, storage, helpers);
 beforeRefresh(storage.refresh);
 
 let signedIn = false;

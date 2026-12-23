@@ -66,16 +66,16 @@ export class ResendMailer implements Mailer {
   }
 }
 
-/** The mailer for these environment variables. Outside development, refuses to run without a provider: links in the log could be used by anyone who reads it. */
-export function mailerFromEnv(env: Record<string, string | undefined>, dev: boolean): { mailer: Mailer; note: string } {
+/** The mailer for these environment variables; `testing` if it only reaches the Resend account's own address. Outside development, refuses to run without a provider: links in the log could be used by anyone who reads it. */
+export function mailerFromEnv(env: Record<string, string | undefined>, dev: boolean): { mailer: Mailer; note: string; testing: boolean } {
   if (!env.RESEND_API_KEY) {
     if (!dev) throw new Error('Set RESEND_API_KEY to send email.');
-    return { mailer: new ConsoleMailer(), note: 'printed here (set RESEND_API_KEY to send it)' };
+    return { mailer: new ConsoleMailer(), note: 'printed here (set RESEND_API_KEY to send it)', testing: false };
   }
   if (!env.EMAIL_FROM && !dev) throw new Error('Set EMAIL_FROM to a sender on a domain verified with Resend, or to its test sender.');
   const from = env.EMAIL_FROM || RESEND_TEST_SENDER;
   const testing = from.includes('@resend.dev');
-  return { mailer: new ResendMailer({ apiKey: env.RESEND_API_KEY, from }), note: `Resend, from ${from}${testing ? " (test sender: only reaches your Resend account's own address)" : ''}` };
+  return { mailer: new ResendMailer({ apiKey: env.RESEND_API_KEY, from }), note: `Resend, from ${from}${testing ? " (test sender: only reaches your Resend account's own address)" : ''}`, testing };
 }
 
 /** Keeps sent mail in memory (tests). */
