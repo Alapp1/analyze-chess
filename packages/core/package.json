@@ -1,0 +1,12 @@
+{
+  "name": "@app/core",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "chessops": "^0.15.2"
+  }
+}

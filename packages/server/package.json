@@ -1,0 +1,7 @@
+{
+  "name": "@app/server",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "dependencies": { "@app/core": "workspace:*" }
+}

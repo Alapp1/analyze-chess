@@ -1,0 +1,24 @@
+{
+  "name": "chess-analyze",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "test:engine": "ENGINE_TESTS=1 bun test engine",
+    "typecheck": "tsc -p packages/core && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server && tsc -p packages/web",
+    "analyze": "bun packages/server/src/cli/analyze.ts",
+    "build-book": "bun packages/server/scripts/build-book.ts",
+    "build": "cd packages/web && bunx --bun vite build",
+    "app": "bun packages/server/src/main.ts",
+    "dev": "bun scripts/dev.ts",
+    "import-puzzles": "bun packages/server/scripts/import-puzzles.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

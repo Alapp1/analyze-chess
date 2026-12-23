@@ -1,0 +1,146 @@
+import { APP_NAME } from '@app/core';
+import { describe, expect, test } from 'bun:test';
+import { ChessComError, ChessComSource, FRESH_MS, monthMayChange, toSummary } from '../src/chesscom.ts';
+import { HttpCache, openDb } from '../src/db.ts';
+import { ARCHIVES, ccGame, fakeFetch, MONTH } from './fixtures.ts';
+
+const DEC_15 = Date.UTC(2026, 11, 15);
+const t = (day: number, month = 12) => Date.UTC(2026, month - 1, day) / 1000;
+
+function source(routes: Record<string, unknown>, now = DEC_15, cache?: HttpCache) {
+  const f = fakeFetch(routes);
+  const src = new ChessComSource({ fetch: f.fn, now: () => now, sleep: async () => {}, cache });
+  return { src, requests: f.requests };
+}
+
+const twoMonths = () => ({
+  [ARCHIVES('me')]: { archives: [MONTH('me', 2026, 11), MONTH('me', 2026, 12)] },
+  [MONTH('me', 2026, 12)]: { games: [ccGame({ end: t(2) }), ccGame({ end: t(10) }), ccGame({ end: t(5), rules: 'chess960' })] },
+  [MONTH('me', 2026, 11)]: { games: [ccGame({ end: t(20, 11) }), ccGame({ end: t(28, 11) })] },
+});
+
+describe('ChessComSource.recentGames', () => {
+  test('returns standard-chess games newest first, skipping variants', async () => {
+    const { src } = source(twoMonths());
+    const games = await src.recentGames('me', 2);
+    expect(games.map((g) => g.endTime)).toEqual([t(10) * 1000, t(2) * 1000]);
+  });
+
+  test('reaches back into earlier months until it has enough games', async () => {
+    const { src, requests } = source(twoMonths());
+    const games = await src.recentGames('me', 3);
+    expect(games.length).toBe(4);
+    expect(games.map((g) => g.endTime)).toEqual([t(10), t(2), t(28, 11), t(20, 11)].map((x) => x * 1000));
+    expect(requests.map((r) => r.url)).toEqual([ARCHIVES('me'), MONTH('me', 2026, 12), MONTH('me', 2026, 11)]);
+  });
+
+  test('stops early when the newest month is enough', async () => {
+    const { src, requests } = source(twoMonths());
+    await src.recentGames('me', 1);
+    expect(requests.length).toBe(2);
+  });
+
+  test('lowercases the username in URLs and sends a generic User-Agent', async () => {
+    const { src, requests } = source(twoMonths());
+    await src.recentGames('  Me ', 1);
+    expect(requests[0]!.url).toBe(ARCHIVES('me'));
+    expect(requests[0]!.headers['user-agent']).toBe(`${APP_NAME} (personal local app)`);
+  });
+
+  test('a player with no games returns an empty list', async () => {
+    const { src } = source({ [ARCHIVES('me')]: { archives: [] } });
+    expect(await src.recentGames('me', 10)).toEqual([]);
+  });
+
+  test('an unknown user is a 404 ChessComError', async () => {
+    const { src } = source({});
+    const err = await src.recentGames('nobody', 5).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ChessComError);
+    expect((err as ChessComError).status).toBe(404);
+  });
+
+  test('retries after 429 Too Many Requests', async () => {
+    let calls = 0;
+    const routes = twoMonths();
+    const f = fakeFetch(routes);
+    const src = new ChessComSource({
+      now: () => DEC_15,
+      sleep: async () => {},
+      fetch: async (url, init) => (url === ARCHIVES('me') && calls++ === 0 ? new Response('', { status: 429 }) : f.fn(url, init)),
+    });
+    expect((await src.recentGames('me', 1)).length).toBe(2);
+    expect(calls).toBe(2);
+  });
+
+  describe('caching', () => {
+    test('finished months are never refetched; the current month is refetched after it goes stale', async () => {
+      const cache = new HttpCache(openDb(':memory:'));
+      const first = source(twoMonths(), DEC_15, cache);
+      await first.src.recentGames('me', 3);
+
+      const soon = source(twoMonths(), DEC_15 + 60_000, cache);
+      await soon.src.recentGames('me', 3);
+      expect(soon.requests.length).toBe(0);
+
+      const later = source(twoMonths(), DEC_15 + FRESH_MS + 1, cache);
+      await later.src.recentGames('me', 3);
+      expect(later.requests.map((r) => r.url)).toEqual([ARCHIVES('me'), MONTH('me', 2026, 12)]);
+    });
+
+    test('falls back to cached data when chess.com is unreachable', async () => {
+      const cache = new HttpCache(openDb(':memory:'));
+      await source(twoMonths(), DEC_15, cache).src.recentGames('me', 1);
+      const offline = new ChessComSource({
+        cache,
+        now: () => DEC_15 + FRESH_MS + 1,
+        fetch: async () => {
+          throw new Error('network down');
+        },
+      });
+      expect((await offline.recentGames('me', 1)).length).toBe(2);
+    });
+  });
+});
+
+describe('months and monthGames', () => {
+  test('lists months newest first as YYYY-MM', async () => {
+    const { src } = source(twoMonths());
+    expect(await src.months('me')).toEqual(['2026-12', '2026-11']);
+  });
+  test('fetches one month, newest first, variants skipped', async () => {
+    const { src, requests } = source(twoMonths());
+    const games = await src.monthGames('Me', '2026-12');
+    expect(games.map((g) => g.endTime)).toEqual([t(10) * 1000, t(2) * 1000]);
+    expect(requests.map((r) => r.url)).toEqual([MONTH('me', 2026, 12)]);
+  });
+  test('rejects a malformed month', async () => {
+    const { src } = source(twoMonths());
+    expect(src.monthGames('me', '2026-1')).rejects.toBeInstanceOf(ChessComError);
+  });
+});
+
+describe('monthMayChange', () => {
+  const url = MONTH('me', 2026, 11);
+  test('the current month can change', () => expect(monthMayChange(url, Date.UTC(2026, 10, 20))).toBe(true));
+  test('last month can change for 2 days into the new month', () => {
+    expect(monthMayChange(url, Date.UTC(2026, 11, 1, 12))).toBe(true);
+    expect(monthMayChange(url, Date.UTC(2026, 11, 3, 1))).toBe(false);
+  });
+  test('December rolls over to January', () => {
+    expect(monthMayChange(MONTH('me', 2026, 12), Date.UTC(2027, 0, 1))).toBe(true);
+    expect(monthMayChange(MONTH('me', 2026, 12), Date.UTC(2027, 0, 5))).toBe(false);
+  });
+});
+
+describe('toSummary', () => {
+  test('maps fields and keeps chess.com accuracies', () => {
+    const s = toSummary(ccGame({ end: t(1), accuracies: true }))!;
+    expect(s).toMatchObject({ timeClass: 'rapid', rated: true, endTime: t(1) * 1000, sourceAccuracy: { white: 81.2, black: 64.5 } });
+    expect(s.id).toMatch(/^uuid-/);
+  });
+  test('falls back to the URL id when there is no uuid', () => {
+    const g = { ...ccGame({ end: t(1) }), uuid: undefined };
+    expect(toSummary(g)!.id).toBe(g.url.split('/').pop()!);
+  });
+  test('skips variants', () => expect(toSummary(ccGame({ end: t(1), rules: 'crazyhouse' }))).toBeNull());
+});
