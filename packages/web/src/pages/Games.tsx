@@ -5,6 +5,7 @@ import { ImportDialog } from '../components/ImportDialog.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { useAnalysisUpdates } from '../hooks.ts';
+import { useOnReturn } from '../returns.ts';
 import { useService } from '../service.ts';
 import { formatMonth } from '../viewmodel.ts';
 
@@ -45,6 +46,7 @@ export function Games({ username }: { username: string }) {
   }, [service, username]);
 
   useAnalysisUpdates(setItems);
+  useOnReturn(() => void load());
 
   const toolbar = (
     <>

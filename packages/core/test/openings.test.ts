@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createOpeningBook, deepOpeningAt, numberedMoves, openingAt, splitOpeningName, type OpeningEntry } from '../src/openings.ts';
+import { createOpeningBook, deepOpeningAt, numberedMoves, splitOpeningName, type OpeningEntry } from '../src/openings.ts';
 import { parseGame } from '../src/pgn.ts';
 
 const fensOf = (pgn: string) => {
@@ -37,31 +37,6 @@ describe('createOpeningBook', () => {
   test('the first name for a position wins if the data has duplicates', () => {
     const b = createOpeningBook([[after('1. e4'), 'B00', 'First'], [after('1. e4'), 'B00', 'Second']]);
     expect(b.opening(after('1. e4'))?.name).toBe('First');
-  });
-});
-
-describe('openingAt', () => {
-  test('the most specific name along the game', () => {
-    expect(openingAt(book, fensOf('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 *'))).toEqual({ eco: 'C50', name: 'Italian Game' });
-  });
-
-  test('follows along move by move', () => {
-    const fens = fensOf('1. e4 e5 2. Nf3 Nc6 3. Bc4 *');
-    expect(openingAt(book, fens, 0)).toBeNull(); // start position
-    expect(openingAt(book, fens, 1)?.eco).toBe('B00');
-    expect(openingAt(book, fens, 2)?.eco).toBe('B00'); // 1...e5 has no name of its own
-    expect(openingAt(book, fens, 4)?.eco).toBe('C44');
-    expect(openingAt(book, fens, 5)?.eco).toBe('C50');
-  });
-
-  test('recognizes transpositions', () => {
-    // 1. c4 d5 2. d4 reaches the Queen's Gambit position by a different order.
-    expect(openingAt(book, fensOf('1. c4 d5 2. d4 *'))?.name).toBe("Queen's Gambit");
-  });
-
-  test('null when nothing is named', () => {
-    expect(openingAt(book, fensOf('1. a4 a5 *'))).toBeNull();
-    expect(openingAt(book, [])).toBeNull();
   });
 });
 

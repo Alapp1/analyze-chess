@@ -40,18 +40,6 @@ export function createOpeningBook(entries: Iterable<OpeningEntry>): OpeningBook 
 }
 
 /**
- * The opening of a game or line: the most specific (latest) named position among `fens`,
- * looking only at the first `upTo + 1` positions when given (to follow along move by move).
- */
-export function openingAt(book: OpeningBook, fens: string[], upTo = fens.length - 1): Opening | null {
-  for (let i = Math.min(upTo, fens.length - 1); i >= 0; i--) {
-    const o = book.opening(fens[i]!);
-    if (o) return o;
-  }
-  return null;
-}
-
-/**
  * A chess.com-style name for the position after `moves[0..upTo)`: the latest named position, plus
  * the moves played after it while they stay in book, e.g. "Sicilian Defense: Najdorf Variation, 6.Be3 e5".
  */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { liveRecords, mergeRecords, normalizeSaved, sameContent, savedEndFen, SavedValidationError, type SavedItem } from '../src/saved.ts';
+import { liveRecords, normalizeSaved, sameContent, savedEndFen, SavedValidationError, type SavedItem } from '../src/saved.ts';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const CASTLE_FEN = 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1';
@@ -50,7 +50,7 @@ describe('savedEndFen / sameContent', () => {
   });
 });
 
-describe('mergeRecords (last write wins)', () => {
+describe('liveRecords', () => {
   const item = (id: string, updatedAt: number, extra: Partial<SavedItem> = {}): SavedItem => ({
     id,
     createdAt: 1,
@@ -63,38 +63,7 @@ describe('mergeRecords (last write wins)', () => {
     ...extra,
   });
 
-  test('unions records from both sides', () => {
-    const r = mergeRecords([item('a', 1)], [item('b', 1)]);
-    expect(r.map((x) => x.id).sort()).toEqual(['a', 'b']);
-  });
-
-  test('the later edit wins, whichever side it is on', () => {
-    expect(mergeRecords([item('a', 5)], [item('a', 9)])[0]!.name).toBe('a@9');
-    expect(mergeRecords([item('a', 9)], [item('a', 5)])[0]!.name).toBe('a@9');
-  });
-
-  test('a newer deletion wins; an older deletion loses to a later edit', () => {
-    expect(mergeRecords([item('a', 5)], [item('a', 6, { deletedAt: 6 })])[0]!.deletedAt).toBe(6);
-    expect(mergeRecords([item('a', 7)], [item('a', 6, { deletedAt: 6 })])[0]!.deletedAt).toBeUndefined();
-  });
-
-  test('ties resolve the same way regardless of order', () => {
-    const x = item('a', 5, { name: 'left' });
-    const y = item('a', 5, { name: 'right' });
-    expect(mergeRecords([x], [y])).toEqual(mergeRecords([y], [x]));
-    const del = item('a', 5, { deletedAt: 5 });
-    expect(mergeRecords([x], [del])[0]!.deletedAt).toBe(5);
-    expect(mergeRecords([del], [x])[0]!.deletedAt).toBe(5);
-  });
-
-  test('merging is idempotent', () => {
-    const a = [item('a', 3), item('b', 4)];
-    const b = [item('a', 5), item('c', 1)];
-    const once = mergeRecords(a, b);
-    expect(mergeRecords(once, b)).toEqual(once);
-  });
-
-  test('liveRecords hides tombstones and sorts newest first', () => {
+  test('hides tombstones and sorts newest first', () => {
     const r = liveRecords([item('a', 3), item('b', 9), item('c', 5, { deletedAt: 5 })]);
     expect(r.map((x) => x.id)).toEqual(['b', 'a']);
   });

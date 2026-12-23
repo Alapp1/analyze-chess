@@ -5,6 +5,7 @@ import { PuzzleBoard, usePuzzle } from '../components/PuzzleBoard.tsx';
 import { PuzzleExplorer } from '../components/PuzzleExplorer.tsx';
 import { PuzzlesMissing } from '../components/PuzzlesMissing.tsx';
 import { filterableThemes, puzzlePrompt, ratingDelta, themeName } from '../puzzle-viewmodel.ts';
+import { useOnReturn } from '../returns.ts';
 import { Link } from '../router.tsx';
 import { puzzleRecordText } from '../viewmodel.ts';
 import { usePuzzleService } from '../service.ts';
@@ -32,6 +33,9 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
     service.profile().then(setProfile, () => {});
     service.themes().then((t) => setThemes(filterableThemes(t)), () => {});
   }, [service]);
+
+  // Puzzles solved elsewhere change the rating; the puzzle on the board stays.
+  useOnReturn(() => void service.profile().then(setProfile, () => {}));
 
   const next = useCallback(
     async (rating: number) => {

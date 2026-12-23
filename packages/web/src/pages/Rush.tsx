@@ -2,6 +2,7 @@ import {
   RUSH_STRIKES,
   rushAnswer,
   rushQuit,
+  rushResume,
   rushTargetRating,
   rushTick,
   rushTimeLeft,
@@ -11,8 +12,8 @@ import {
   type RushRun,
   type RushState,
 } from '@app/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { clearClimbRun, loadClimbRun, saveClimbRun } from '../climb-run.ts';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ClimbKeeper, ClimbRemoteContext, type ClimbRun } from '../climb-run.ts';
 import { Nav } from '../components/Nav.tsx';
 import { PastPuzzleGrid, PastPuzzleStrip, type PastPuzzle } from '../components/PastPuzzles.tsx';
 import { PuzzleBoard, usePuzzle } from '../components/PuzzleBoard.tsx';
@@ -34,10 +35,26 @@ type RunResult = { best: number; isBest: boolean };
 /** The last finished run, so its puzzles are still there after trying one again on its own page. */
 let lastRun: { run: RushState; past: PastPuzzle[]; result: RunResult | null } | null = null;
 
+/** Opening the page continues the run left unfinished last time, here or on another device. */
 export function Rush({ profileId }: { profileId: string }) {
+  const remote = useContext(ClimbRemoteContext);
+  const [loaded, setLoaded] = useState<{ keeper: ClimbKeeper; resumed: ClimbRun | null } | null>(null);
+  const load = useCallback(() => {
+    const keeper = new ClimbKeeper(profileId, remote);
+    let live = true;
+    void keeper.load().then((resumed) => live && setLoaded({ keeper, resumed }));
+    return () => {
+      live = false;
+    };
+  }, [profileId, remote]);
+  useEffect(load, [load]);
+
+  if (!loaded) return <main className="puzzles"><Nav active="rush" /></main>;
+  return <Climb key={loaded.keeper.id} keeper={loaded.keeper} resumed={loaded.resumed} onTakenOver={load} />;
+}
+
+function Climb({ keeper, resumed, onTakenOver }: { keeper: ClimbKeeper; resumed: ClimbRun | null; onTakenOver: () => void }) {
   const service = usePuzzleService();
-  /** The run left unfinished last time: opening the page continues it. */
-  const [resumed] = useState(() => loadClimbRun(profileId, Date.now()));
   const [count, setCount] = useState<number | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [run, setRun] = useState<RushState | null>(resumed?.run ?? lastRun?.run ?? null);
@@ -59,21 +76,65 @@ export function Rush({ profileId }: { profileId: string }) {
     if (run?.over) lastRun = { run, past, result };
   }, [run, past, result]);
 
-  // Keep an unfinished run up to date, and note the time when the player leaves. A phone may close
-  // a hidden page without another word, so hiding it counts too.
+  /** The unfinished run as it is now, if there is one to keep. */
+  const unfinished = useRef<ClimbRun | null>(null);
+  unfinished.current = run && !run.over && puzzle ? { run, past, puzzle } : null;
+  /** When the page was hidden; the clock stands still until it's back. */
+  const pausedAt = useRef<number | null>(null);
+  /**
+   * From hiding the page until it's known, back on it, that the run didn't go on elsewhere. Saving
+   * then, for example as the next puzzle arrives, would take the run back from the other device.
+   */
+  const letGo = useRef(false);
+  const save = useCallback(() => {
+    if (unfinished.current && !letGo.current) keeper.save(unfinished.current);
+  }, [keeper]);
+
+  // Keep the run up to date, also as the player leaves.
   useEffect(() => {
-    if (run?.over) clearClimbRun(profileId);
-    if (!run || run.over || !puzzle) return;
-    const save = () => saveClimbRun(profileId, { run, past, puzzle }, Date.now());
-    save();
-    document.addEventListener('visibilitychange', save);
-    window.addEventListener('pagehide', save);
-    return () => {
-      document.removeEventListener('visibilitychange', save);
-      window.removeEventListener('pagehide', save);
+    if (run?.over) keeper.over();
+    else save();
+  }, [keeper, save, run, past, puzzle]);
+  useEffect(() => save, [save]);
+
+  // A phone may close a hidden page without another word, so hiding it saves too. Meanwhile the run
+  // may be continued on another device: then this page takes over from there.
+  useEffect(() => {
+    const changed = async () => {
+      if (document.hidden) {
+        if (!unfinished.current || pausedAt.current !== null) return;
+        save();
+        pausedAt.current = Date.now();
+        letGo.current = true;
+        return;
+      }
+      const since = pausedAt.current;
+      pausedAt.current = null;
+      const cur = runRef.current;
+      if (since === null) return;
+      if (!cur || cur.over) {
+        letGo.current = false;
+        return;
+      }
+      runRef.current = rushResume(cur, since, Date.now());
+      setRun(runRef.current);
+      if (await keeper.takenOver()) {
+        unfinished.current = null;
+        if (here.current) onTakenOver();
+        return;
+      }
+      if (document.hidden) return; // hidden again meanwhile
+      letGo.current = false;
       save();
     };
-  }, [profileId, run, past, puzzle]);
+    const onChange = () => void changed();
+    document.addEventListener('visibilitychange', onChange);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', onChange);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [keeper, save, onTakenOver]);
 
   const loadStats = useCallback(() => service.rushStats().then(setStats, (e: unknown) => setError(String(e))), [service]);
   useEffect(() => {
@@ -92,9 +153,18 @@ export function Rush({ profileId }: { profileId: string }) {
 
   const finish = useCallback(
     async (final: RushState) => {
-      clearClimbRun(profileId);
       setRun(final);
       setPuzzle(null);
+      // Only one device records the score.
+      if (await keeper.takenOver()) {
+        lastRun = null;
+        setRun(null);
+        setPast([]);
+        setOpen(null);
+        setError('You continued this run on another device, so it doesn’t count here.');
+        return;
+      }
+      keeper.end();
       try {
         setResult(await service.saveRushRun({ mode: final.mode, score: final.score, missed: final.missed }));
       } catch (e) {
@@ -102,7 +172,7 @@ export function Rush({ profileId }: { profileId: string }) {
       }
       void loadStats();
     },
-    [service, loadStats, profileId],
+    [service, loadStats, keeper],
   );
 
   async function start(mode: RushMode) {
@@ -131,7 +201,7 @@ export function Rush({ profileId }: { profileId: string }) {
       const t = Date.now();
       setNow(t);
       const cur = runRef.current;
-      if (cur && !cur.over) {
+      if (cur && !cur.over && pausedAt.current === null) {
         const ticked = rushTick(cur, t);
         if (ticked.over) void finish(ticked);
       }

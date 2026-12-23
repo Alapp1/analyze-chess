@@ -1,13 +1,17 @@
 // What a visitor does first, on the real server with the real browser Stockfish. The unit tests
 // cover the details; these notice when a page doesn't load or the parts don't work together.
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Browser, type Page } from '@playwright/test';
+import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-/** Every test also fails on an uncaught error in the page. */
+/** Uncaught errors in the pages of the current test (a worker runs one test at a time). */
+const errors: string[] = [];
+
+/** Every test also fails on an uncaught error in a page. */
 const test = base.extend<{ pageErrors: void }>({
   pageErrors: [
     async ({ page }, use) => {
-      const errors: string[] = [];
+      errors.length = 0;
       page.on('pageerror', (e) => errors.push(e.message));
       await use();
       expect(errors, 'uncaught errors in the page').toEqual([]);
@@ -24,6 +28,56 @@ async function startAsGuest(page: Page) {
   await expect(page.getByRole('heading', { name: /username/i })).toBeVisible();
   const status = await page.evaluate(async () => (await fetch('/api/settings', { method: 'PUT', body: JSON.stringify({ username: 'test-player' }) })).status);
   expect(status).toBe(200);
+}
+
+/**
+ * Makes an account, and signs in to it in as many separate browsers as asked. The link that confirms
+ * the address is made here instead of read from an email: a server on localhost signs with the
+ * development secret (packages/sync/src/main.ts).
+ */
+async function signedInBrowsers(browser: Browser, count: number): Promise<Page[]> {
+  const email = `test-${crypto.randomUUID()}@example.com`;
+  const password = 'correct horse battery';
+  const part = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const seconds = Math.floor(Date.now() / 1000);
+  const unsigned = `${part({ alg: 'HS256' })}.${part({ email, iat: seconds, exp: seconds + 600 })}`;
+  const token = `${unsigned}.${createHmac('sha256', 'development-only-secret-do-not-use-in-production').update(unsigned).digest('base64url')}`;
+  const pages: Page[] = [];
+  for (let i = 0; i < count; i++) {
+    const page = await (await browser.newContext()).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route(/\/api\/(games\/recent|months)(\?|$)/, (route) => route.fulfill({ json: [] }));
+    await page.goto('/privacy');
+    const status = await page.evaluate(
+      async ({ first, email, password, token }) => {
+        const post = async (path: string, body: object): Promise<Response> => {
+          const res = await fetch(`/api/auth/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (res.status !== 429) return res;
+          await new Promise((r) => setTimeout(r, 2000)); // attempts are limited to a few in ten seconds
+          return post(path, body);
+        };
+        if (first) {
+          await post('sign-up/email', { email, password, name: 'Test' });
+          await fetch(`/api/auth/verify-email?token=${token}`);
+        }
+        const res = await post('sign-in/email', { email, password });
+        if (first) await fetch('/api/settings', { method: 'PUT', body: JSON.stringify({ username: 'test-player' }) });
+        return res.status;
+      },
+      { first: i === 0, email, password, token },
+    );
+    expect(status).toBe(200);
+    pages.push(page);
+  }
+  return pages;
+}
+
+/** Hides the page, as when switching to another tab, or shows it again. */
+async function setHidden(page: Page, hidden: boolean) {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
 }
 
 type Side = 'white' | 'black';
@@ -128,6 +182,76 @@ test('continues a Climb run after leaving it', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('button', { name: '3 minutes' })).toBeVisible();
   await expect(score).toHaveCount(0);
+});
+
+test('a review made in one browser is there in another with the same account', async ({ browser }) => {
+  const [one, two] = (await signedInBrowsers(browser, 2)) as [Page, Page];
+  await one.goto('/games');
+  await one.getByRole('button', { name: 'Import PGN' }).click();
+  await one.getByPlaceholder('Paste PGN here…').fill('[White "test-player"]\n[Black "Opponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0');
+  const saved = one.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/api/kept/game/') && r.ok(), { timeout: 60_000 });
+  await one.getByRole('button', { name: 'Review', exact: true }).click();
+  await saved;
+  const accuracies = (page: Page) => page.getByTitle('Accuracy', { exact: true });
+  await expect(one.locator('.progress')).toHaveCount(0);
+  const expected = await accuracies(one).allInnerTexts();
+
+  // Without an engine, the second browser can only show what the account has.
+  await two.route('**/engine/**', (route) => route.abort());
+  await two.goto(new URL(one.url()).pathname);
+  await expect(accuracies(two)).toHaveText(expected);
+  await expect(two.locator('.progress')).toHaveCount(0);
+});
+
+test('a Climb run moves to another browser and back, and counts once', async ({ browser }) => {
+  const [one, two] = (await signedInBrowsers(browser, 2)) as [Page, Page];
+  const kept = (page: Page) => page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/api/kept/climb/') && r.ok());
+  const score = (page: Page) => page.locator('.rush-hud .big').first();
+  const loaded = one.waitForResponse((r) => r.url().includes('/api/puzzles/next'));
+  await one.goto('/climb');
+  await one.getByRole('button', { name: '3 minutes' }).click();
+  const { fen, moves } = (await (await loaded).json()) as { fen: string; moves: string[] };
+  const player = fen.split(' ')[1] === 'w' ? 'black' : 'white';
+  for (let i = 1; i < moves.length; i += 2) {
+    await expectLastMove(one, moves[i - 1]!, player);
+    await expect(one.getByText(`${player === 'white' ? 'White' : 'Black'} to move`)).toBeVisible();
+    await move(one, moves[i]!, player);
+  }
+  await expect(score(one)).toHaveText('1');
+  const left = kept(one);
+  await setHidden(one, true);
+  await left;
+
+  const taken = kept(two);
+  await two.goto('/climb');
+  await expect(score(two)).toHaveText('1');
+  await taken;
+  const ended = kept(two);
+  await two.getByRole('button', { name: 'End run' }).click();
+  await expect(two.getByText('Run ended.')).toBeVisible();
+  await ended;
+
+  // Back in the first browser, the run is over there too.
+  await setHidden(one, false);
+  await expect(one.getByRole('button', { name: '3 minutes' })).toBeVisible();
+  await expect(score(one)).toHaveCount(0);
+  const runs = await one.evaluate(async () => ((await (await fetch('/api/rush/stats')).json()) as { recent: unknown[] }).recent.length);
+  expect(runs).toBe(1);
+});
+
+test('shows what was saved elsewhere on returning to the page', async ({ browser }) => {
+  const [one, two] = (await signedInBrowsers(browser, 2)) as [Page, Page];
+  await one.goto('/saved');
+  await expect(one.getByText('Nothing saved yet')).toBeVisible();
+  await setHidden(one, true);
+  await two.evaluate(async () => {
+    const id = crypto.randomUUID();
+    const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    await fetch(`/api/saved/${id}`, { method: 'PUT', body: JSON.stringify({ id, kind: 'line', startFen, moves: ['e2e4'], name: 'From my phone', note: '' }) });
+  });
+  await one.waitForTimeout(10_000); // a quick look elsewhere doesn't reload anything
+  await setHidden(one, false);
+  await expect(one.getByText('From my phone')).toBeVisible();
 });
 
 test('exports saved lines as PGN', async ({ page }) => {

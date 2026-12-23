@@ -1,6 +1,6 @@
 # Postgambit
 
-[![CI](https://github.com/Alapp1/analyze-chess/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Alapp1/analyze-chess/actions/workflows/ci.yml)
+[![CI](https://github.com/Alapp1/postgambit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Alapp1/postgambit/actions/workflows/ci.yml)
 
 Reviews of your chess.com games and endless puzzles, powered by Stockfish. Free, no ads, open source.
 
@@ -11,7 +11,7 @@ Reviews of your chess.com games and endless puzzles, powered by Stockfish. Free,
 - **Explore:** a free board with live engine analysis. Play out any line and save it.
 - **Puzzles:** Lichess puzzles (500,000 on the website, 6 million when you run it yourself) with a Glicko-2 rating, plus Climb, a scored run against the clock or without one.
 - **Saved:** positions and lines from your games or Explore, with notes. Export them as PGN.
-- **Accounts (optional):** sign in with email and password, Google or a passkey (with optional two-factor) to sync puzzles, saved lines, follows and settings across devices. Or use it as a guest; in the local app your data stays on your computer.
+- **Accounts (optional):** sign in with email and password, Google or a passkey (with optional two-factor) to have your puzzles, saved lines, follows, settings and (on the website) game reviews on every device. Or use it as a guest; in the local app your data stays on your computer.
 
 ## Run it yourself
 

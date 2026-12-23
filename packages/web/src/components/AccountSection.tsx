@@ -48,7 +48,7 @@ export function AccountSection({ session, onSession }: { session: Session; onSes
         <>
           <p className="muted small">
             {WEBSITE
-              ? 'You’re not signed in: your puzzles, saved lines and follows are tied to this browser, and deleted after 90 days without a visit. Sign in to keep them and use them anywhere.'
+              ? 'You’re not signed in: your puzzles, saved lines and follows are tied to this browser, and deleted after 90 days without a visit. Sign in to keep them, along with your game reviews, and use them anywhere.'
               : 'You’re using a guest profile: your data stays on this computer. Sign in to sync puzzles, saved lines and follows across devices.'}
           </p>
           <div className="row-buttons">
@@ -78,11 +78,7 @@ export function AccountSection({ session, onSession }: { session: Session; onSes
               <button type="button" className="primary" onClick={() => void signIn()} disabled={!!busy}>
                 Sign in again
               </button>
-            ) : WEBSITE ? null : (
-              <button type="button" onClick={() => void act('sync', () => sessions.syncNow())} disabled={!!busy}>
-                {busy === 'sync' ? 'Syncing…' : 'Sync now'}
-              </button>
-            )}
+            ) : null}
             <a className="button" href={accountPageUrl(account.manageUrl)}>
               Manage account
             </a>

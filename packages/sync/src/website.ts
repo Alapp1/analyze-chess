@@ -17,9 +17,9 @@ import { LocalPuzzleService } from '@app/server/src/puzzle-service.ts';
 import type { PuzzleDb } from '@app/server/src/puzzles.ts';
 import { LocalSavedService } from '@app/server/src/saved-service.ts';
 import { LocalReviewService } from '@app/server/src/service.ts';
-import { ANALYSES_PATH, analysesRoute, MAX_ANALYSIS_BODY_BYTES } from './analyses.ts';
 import { CLIENT_IP_HEADER, type Auth } from './auth.ts';
 import { MAX_GUEST_RECORDS, type Guests } from './guests.ts';
+import { KEPT_KINDS, MAX_KEPT_KEY_LENGTH, MAX_KEPT_VALUE_BYTES, type KeptKind } from './kept.ts';
 import { RateLimiter } from './rate-limit.ts';
 import { RecordStore } from './record-store.ts';
 import { compressed, type WebApp } from './static.ts';
@@ -39,7 +39,7 @@ export interface WebsiteDeps {
   rateLimit?: boolean;
 }
 
-/** Longest request body the website's routes take, other than analyses (the largest is a saved line). */
+/** Longest request body the website's own routes take (the largest is a saved line). */
 const MAX_BODY_BYTES = 256 * 1024;
 
 const guestData = (store: SyncStore, guestId: string): GuestData | null => {
@@ -47,6 +47,32 @@ const guestData = (store: SyncStore, guestId: string): GuestData | null => {
   const data = { puzzles: live('puzzle_attempt'), rushRuns: live('rush_run'), saved: live('saved_item'), follows: live('followed_player') };
   return data.puzzles + data.rushRuns + data.saved + data.follows > 0 ? data : null;
 };
+
+/**
+ * What an account keeps for the web app (kept.ts):
+ *   GET /api/kept/accuracy      → every accuracy, by key
+ *   GET /api/kept/:kind/:key    → { value }   (null if there's none)
+ *   PUT /api/kept/:kind/:key?at=<when it was made, ms>   ← the value
+ */
+async function keptRoute(store: SyncStore, userId: string, req: Request, url: URL): Promise<Response | null> {
+  const [kind, encoded, ...rest] = url.pathname.slice('/api/kept/'.length).split('/') as [KeptKind, string?, ...string[]];
+  if (!KEPT_KINDS.includes(kind) || rest.length) return null;
+  if (!encoded) return kind === 'accuracy' && req.method === 'GET' ? json(store.kept.all(userId, kind)) : null;
+  let key: string;
+  try {
+    key = decodeURIComponent(encoded);
+  } catch {
+    return json({ error: 'invalid key' }, 400);
+  }
+  if (key.length > MAX_KEPT_KEY_LENGTH) return json({ error: 'invalid key' }, 400);
+  if (req.method === 'GET') return json({ value: store.kept.get(userId, kind, key) });
+  if (req.method !== 'PUT') return null;
+  const value: unknown = await req.json().catch(() => undefined);
+  const at = Number(url.searchParams.get('at') ?? Date.now());
+  if (value === undefined || !Number.isSafeInteger(at) || at < 0) return json({ error: 'invalid value' }, 400);
+  store.keep(userId, kind, key, value, at);
+  return json({ ok: true });
+}
 
 export function createWebsite(deps: WebsiteDeps): (req: Request) => Promise<Response> {
   const { auth, store, guests, openings } = deps;
@@ -80,12 +106,11 @@ export function createWebsite(deps: WebsiteDeps): (req: Request) => Promise<Resp
     const ip = req.headers.get(CLIENT_IP_HEADER) ?? 'unknown';
     if (deps.rateLimit !== false && !requests.take(ip)) return json({ error: 'Too many requests. Wait a few seconds and try again.' }, 429);
     // Signed in by cookie: only the website's own pages may change anything (blocks cross-site requests).
-    const forAnalyses = path === ANALYSES_PATH || path.startsWith(`${ANALYSES_PATH}/`);
     const changes = req.method !== 'GET' && req.method !== 'HEAD';
     if (changes && req.headers.get('origin') !== origin) return json({ error: 'forbidden' }, 403);
     if (changes) {
       const body = await req.arrayBuffer();
-      if (body.byteLength > (forAnalyses ? MAX_ANALYSIS_BODY_BYTES : MAX_BODY_BYTES)) return json({ error: 'request too large' }, 413);
+      if (body.byteLength > (path.startsWith('/api/kept/') ? MAX_KEPT_VALUE_BYTES : MAX_BODY_BYTES)) return json({ error: 'request too large' }, 413);
       req = new Request(req.url, { method: req.method, headers: req.headers, ...(body.byteLength && { body }) });
     }
 
@@ -157,8 +182,8 @@ export function createWebsite(deps: WebsiteDeps): (req: Request) => Promise<Resp
     } else {
       const id = user?.id ?? guest?.id;
       if (!id) return json({ error: 'sign in required' }, 401);
-      // Pasted games stay in the browser.
-      if (forAnalyses) res = await analysesRoute(store, user?.id ?? null, req, path);
+      if (path.startsWith('/api/kept/')) res = user ? await keptRoute(store, user.id, req, url) : json({ error: 'sign in required' }, 401);
+      // Pasted games are read in the browser; the server only keeps them for accounts, above.
       else if (path !== '/api/games/import') res = await handleApi(servicesFor(id, !user), req);
     }
     const answer = res ?? json({ error: 'not found' }, 404);

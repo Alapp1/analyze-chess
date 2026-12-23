@@ -3,7 +3,7 @@ import { analyzeGame, formatScore, parseGame, type GameAnalysis, type Label, typ
 import { mkdirSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadBook } from '../book.ts';
-import { APP_DB_PATH, DATA_DIR, migrateLegacyDb } from '../config.ts';
+import { APP_DB_PATH, DATA_DIR } from '../config.ts';
 import { SqliteAnalysisCache } from '../cache/sqlite.ts';
 import { StockfishEngine } from '../engine/stockfish.ts';
 
@@ -83,7 +83,6 @@ async function main(): Promise<number> {
   let cache: SqliteAnalysisCache | undefined;
   if (!values['no-cache']) {
     mkdirSync(DATA_DIR, { recursive: true });
-    migrateLegacyDb();
     cache = new SqliteAnalysisCache(APP_DB_PATH);
   }
 

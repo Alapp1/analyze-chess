@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { parseGame, UciEngine, type GameAnalysis, type GameListItem, type GameSummary, type GameView, type ReviewEvent, type ReviewService } from '@app/core';
+import { parseGame, UciEngine, type GameListItem, type GameSummary, type GameView, type ReviewEvent, type ReviewService } from '@app/core';
 import { FakeEngine, MemoryCache } from '../../core/test/helpers.ts';
 import { BrowserEngine, browserEngines, engineCount } from '../src/website/engine.ts';
-import type { AccountAnalyses, AccountAnalysis } from '../src/website/account.ts';
 import { BrowserReviewService } from '../src/website/review.ts';
 import type { Accuracy, BrowserStorage } from '../src/website/storage.ts';
 
@@ -47,89 +46,6 @@ describe('reviews in the browser', () => {
     expect((await later.recentGames())[0]!.analysis.state).toBe('done');
     expect((await later.openGame('g1')).analysis?.moves).toHaveLength(6);
     expect(engine.calls).toHaveLength(0);
-  });
-
-  /** An account's analyses, as the server keeps them. */
-  class MemoryAccount implements AccountAnalyses {
-    kept = new Map<string, GameAnalysis>();
-    signedIn = true;
-    online = true;
-    private check() {
-      if (!this.online) throw new Error('offline');
-    }
-    list = async (): Promise<AccountAnalysis[] | null> => {
-      this.check();
-      return this.signedIn ? [...this.kept].map(([gameId, a]) => ({ gameId, key: a.key, accuracy: a.accuracy })) : null;
-    };
-    get = async (id: string) => (this.check(), this.kept.get(id)!);
-    put = async (id: string, a: GameAnalysis) => (this.check(), void this.kept.set(id, structuredClone(a)));
-  }
-  const browser = (account: AccountAnalyses, storage = new MemoryStorage(), engine = new FakeEngine()) => ({ service: new BrowserReviewService(http, engine, storage, [], account), storage, engine });
-
-  test('a game analyzed in one browser is ready in the account’s other browsers', async () => {
-    const account = new MemoryAccount();
-    const laptop = browser(account);
-    const done = finished(laptop.service, 'g1');
-    await laptop.service.openGame('g1');
-    await done;
-    await Bun.sleep(5);
-    expect([...account.kept.keys()]).toEqual(['g1']);
-
-    const phone = browser(account);
-    expect((await phone.service.recentGames())[0]!.analysis.state).toBe('done');
-    const view = await phone.service.openGame('g1');
-    expect(view.analysis?.moves).toHaveLength(6);
-    expect(view.status.state).toBe('done');
-    expect(phone.engine.calls).toHaveLength(0);
-    // It's now in this browser too, so it opens without a connection.
-    account.online = false;
-    const offline = browser(account, phone.storage);
-    expect((await offline.service.openGame('g1')).analysis).not.toBeNull();
-  });
-
-  test('an analysis by another engine or older rules isn’t used, and is replaced', async () => {
-    const account = new MemoryAccount();
-    account.kept.set('g1', { key: 'v1|old engine', accuracy: { white: 1, black: 1 }, moves: [], positions: [] } as unknown as GameAnalysis);
-    const { service, engine } = browser(account);
-    expect((await service.recentGames())[0]!.analysis).toEqual({ state: 'none' });
-    const done = finished(service, 'g1');
-    await service.openGame('g1');
-    await done;
-    await Bun.sleep(5);
-    expect(engine.calls.length).toBeGreaterThan(0);
-    expect(account.kept.get('g1')!.moves).toHaveLength(6);
-  });
-
-  test('games finished offline or signed out reach the account when opened later', async () => {
-    const account = new MemoryAccount();
-    account.online = false;
-    const first = browser(account);
-    const done = finished(first.service, 'g1');
-    await first.service.openGame('g1');
-    await done;
-    await Bun.sleep(5);
-    expect(account.kept.size).toBe(0);
-    account.online = true;
-    account.signedIn = false;
-    await browser(account, first.storage).service.openGame('g1');
-    await Bun.sleep(5);
-    expect(account.kept.size).toBe(0);
-    account.signedIn = true;
-    await browser(account, first.storage).service.openGame('g1');
-    await Bun.sleep(5);
-    expect(account.kept.size).toBe(1);
-  });
-
-  test('pasted games never go to the account', async () => {
-    const account = new MemoryAccount();
-    const { service } = browser(account);
-    const { id } = await service.importPgn(PGN);
-    const done = finished(service, id);
-    await service.openGame(id);
-    await done;
-    await service.openGame(id);
-    await Bun.sleep(5);
-    expect(account.kept.size).toBe(0);
   });
 
   test('pasted games are kept and reviewed without the server', async () => {

@@ -100,10 +100,6 @@ export function moveComment(m: LabeledMove): string {
   }
 }
 
-export function scoreText(m: LabeledMove | undefined): string {
-  return m?.scoreAfter ? formatScore(m.scoreAfter) : '';
-}
-
 /** Counts of each label for each color. */
 export function labelCounts(moves: LabeledMove[]): Record<Label, Record<Color, number>> {
   const out = Object.fromEntries(LABEL_ORDER.map((l) => [l, { white: 0, black: 0 }])) as Record<Label, Record<Color, number>>;
