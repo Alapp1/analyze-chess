@@ -2,6 +2,7 @@
 // the conflict rule (core `incomingWins`) and numbers accepted changes per user.
 import { incomingWins, parseSyncRequest, SYNC_LIMITS, type SyncChange, type SyncCollection, type SyncRequest, type SyncResponse } from '@app/core';
 import type { Database } from 'bun:sqlite';
+import { KeptStore, type KeptKind } from './kept.ts';
 
 /** Records one user may store, tombstones included. Generous for real use, bounded against abuse. */
 export const MAX_RECORDS_PER_USER = 200_000;
@@ -31,8 +32,11 @@ export class AccountDeletedError extends Error {}
 export class SyncStore {
   /** Accounts deleted since the service started, so a sync already under way can't write records back. */
   private deleted = new Set<string>();
+  /** Reviews, pasted games and the unfinished Climb run. Write with `keep`. */
+  readonly kept: KeptStore;
 
   constructor(private db: Database) {
+    this.kept = new KeptStore(db);
     db.run(`CREATE TABLE IF NOT EXISTS sync_record (
       user_id TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL,
       seq INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL, json TEXT NOT NULL,
@@ -100,6 +104,11 @@ export class SyncStore {
     this.db.query('INSERT OR REPLACE INTO user_meta (user_id, key, json) VALUES (?, ?, ?)').run(userId, key, JSON.stringify(value));
   }
 
+  keep(userId: string, kind: KeptKind, key: string, value: unknown, at?: number): void {
+    if (this.deleted.has(userId)) throw new AccountDeletedError();
+    this.kept.put(userId, kind, key, value, at);
+  }
+
   count(userId: string): number {
     return this.db.query<{ n: number }, [string]>('SELECT count(*) AS n FROM sync_record WHERE user_id = ?').get(userId)!.n;
   }
@@ -109,5 +118,6 @@ export class SyncStore {
     this.deleted.add(userId);
     this.db.query('DELETE FROM sync_record WHERE user_id = ?').run(userId);
     this.db.query('DELETE FROM user_meta WHERE user_id = ?').run(userId);
+    this.kept.deleteUser(userId);
   }
 }

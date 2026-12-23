@@ -12,6 +12,7 @@
 import { parseSyncRequest, SyncValidationError } from '@app/core';
 import { AppAuthError, type AppAuth } from './app-auth.ts';
 import type { Auth } from './auth.ts';
+import { KeptQuotaError } from './kept.ts';
 import { AccountDeletedError, SyncQuotaError, type SyncStore } from './store.ts';
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -53,7 +54,7 @@ export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, optio
       if (err instanceof SyncValidationError) return json({ error: err.message }, 400);
       if (err instanceof AppAuthError) return json({ error: err.message }, err.status);
       if (err instanceof AccountDeletedError) return json({ error: 'sign in required' }, 401);
-      if (err instanceof SyncQuotaError) return json({ error: err.message }, 507);
+      if (err instanceof SyncQuotaError || err instanceof KeptQuotaError) return json({ error: err.message }, 507);
       console.error(err);
       return json({ error: 'internal error' }, 500);
     }

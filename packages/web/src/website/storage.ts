@@ -66,6 +66,14 @@ export class IndexedDbStorage implements BrowserStorage {
     }
   }
 
+  /** The keys of everything stored of one kind. */
+  async keys(store: 'game' | 'accuracy'): Promise<string[]> {
+    const kept = [...this.memory.keys()].filter((k) => k.startsWith(`${store}/`)).map((k) => k.slice(store.length + 1));
+    const db = await this.db;
+    if (!db) return kept;
+    return promised(db.transaction(store).objectStore(store).getAllKeys()).then((ks) => [...kept, ...ks.map(String)], () => kept);
+  }
+
   getGame = (key: string) => this.get<unknown>('game', key);
   putGame = (key: string, analysis: unknown) => this.put('game', key, analysis);
   getPosition = async (key: string) => (await this.get<{ evaluation: PositionEval }>('position', key))?.evaluation ?? null;

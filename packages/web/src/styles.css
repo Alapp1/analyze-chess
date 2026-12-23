@@ -167,8 +167,6 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .glyph-svg { width: 1.1em; height: 1.1em; display: block; }
 
 /* Saving */
-.saved-toast { background: var(--panel); border: 1px solid var(--win); border-radius: var(--radius); padding: 8px 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.saved-toast a { text-decoration: underline; }
 .explore-actions { display: flex; gap: 6px; }
 .dialog .field { display: flex; flex-direction: column; gap: 6px; }
 .dialog .field input { width: 100%; }
@@ -282,7 +280,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .confirm-name { font-size: 18px; margin-bottom: 2px; }
 .confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .confirm-actions button { padding: 8px 14px; }
-.profile-info { border-top: 1px solid var(--line); padding-top: 12px; }
 
 /* Brand link and icon buttons */
 .icon-button { display: inline-grid; place-items: center; padding: 6px; line-height: 0; }
@@ -291,9 +288,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Explore openings */
-.openings-card summary { cursor: pointer; font-weight: 600; font-size: 14px; }
-.openings-card[open] summary { margin-bottom: 4px; }
-.openings-card[open] { max-height: 520px; overflow-y: auto; }
 .opening-group { margin-top: 10px; }
 .opening-row {
   display: block; width: 100%; text-align: left; background: none; border: none; border-left: 3px solid transparent;

@@ -4,6 +4,7 @@ import { FollowButton } from '../components/FollowButton.tsx';
 import { GameTable } from '../components/GameTable.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { useAnalysisUpdates } from '../hooks.ts';
+import { useOnReturn } from '../returns.ts';
 import { usePlayersService, useService } from '../service.ts';
 import { formatMonth, joinedText, profileRatings, recordText } from '../viewmodel.ts';
 import { Avatar } from '../components/Avatar.tsx';
@@ -47,6 +48,9 @@ export function Player({ username, me }: { username: string; me: string }) {
   }, [load]);
 
   useAnalysisUpdates(setItems);
+  useOnReturn(() => {
+    if (items && source === RECENT) service.recentGames(username).then(setItems, () => {});
+  });
   useAnalysisUpdates(setH2h);
 
   const h2hRecord = useMemo(() => {

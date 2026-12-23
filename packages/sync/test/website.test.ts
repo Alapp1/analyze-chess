@@ -145,6 +145,34 @@ describe('the website', () => {
     expect((await v.call('/api/settings')).status).toBe(401);
   });
 
+  test('an account keeps reviews and an unfinished run; guests and others can’t reach them', async () => {
+    const env = await site();
+    const { c } = await signedUp(env);
+    const me = env.visitor(c.jar);
+    const key = encodeURIComponent('v2|sf/1000|abc');
+    expect((await me.call(`/api/kept/game/${key}`)).body).toEqual({ value: null });
+    expect((await me.call(`/api/kept/game/${key}`, 'PUT', { moves: 'x'.repeat(500_000) })).status).toBe(200);
+    expect((await env.visitor(new Map(c.jar)).call(`/api/kept/game/${key}`)).body.value.moves).toHaveLength(500_000);
+    await me.call('/api/kept/accuracy/g1', 'PUT', { white: 90, black: null });
+    expect((await me.call('/api/kept/accuracy')).body).toEqual({ g1: { white: 90, black: null } });
+    await me.call('/api/kept/climb/run?at=200', 'PUT', { n: 2 });
+    await me.call('/api/kept/climb/run?at=100', 'PUT', { n: 1 });
+    expect((await me.call('/api/kept/climb/run')).body).toEqual({ value: { n: 2 } });
+
+    expect((await me.call(`/api/kept/game/${key}`, 'PUT', 'x'.repeat(1_100_000))).status).toBe(413);
+    expect((await me.call('/api/kept/climb/run?at=soon', 'PUT', {})).status).toBe(400);
+    expect((await me.call(`/api/kept/game/${'k'.repeat(301)}`, 'PUT', {})).status).toBe(400);
+    expect((await me.call('/api/kept/climb/run', 'PUT', {}, { Origin: 'https://evil.example' })).status).toBe(403);
+    for (const path of ['/api/kept/other/a', '/api/kept/game', '/api/kept/game/a/b']) expect((await me.call(path)).status).toBe(404);
+
+    const guest = env.visitor();
+    await guest.call('/api/session/guest', 'POST');
+    expect((await guest.call('/api/kept/accuracy')).status).toBe(401);
+    expect((await guest.call('/api/kept/climb/run', 'PUT', {})).status).toBe(401);
+    const other = await signedUp(env, 'other@example.com');
+    expect((await env.visitor(other.c.jar).call('/api/kept/climb/run')).body).toEqual({ value: null });
+  });
+
   test('serves the app, compressed, and marks it as the website', async () => {
     const { visitor } = await site();
     const v = visitor();

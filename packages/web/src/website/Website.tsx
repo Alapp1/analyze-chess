@@ -1,11 +1,45 @@
+import type { Session } from '@app/core';
 import type { ReactNode } from 'react';
-import { HttpPlayersService, HttpReviewService } from '../api.ts';
-import { PlayersServiceContext, ServiceContext } from '../service.ts';
+import { HttpPlayersService, HttpReviewService, HttpSessionService } from '../api.ts';
+import { ClimbRemoteContext, type ClimbRemote } from '../climb-run.ts';
+import { beforeRefresh } from '../returns.ts';
+import { PlayersServiceContext, ServiceContext, SessionServiceContext } from '../service.ts';
+import { AccountStorage, HttpKept } from './account.ts';
 import { BrowserEngine } from './engine.ts';
 import { BrowserReviewService } from './review.ts';
 import { IndexedDbStorage } from './storage.ts';
 
-const review = new BrowserReviewService(new HttpReviewService(), new BrowserEngine(), new IndexedDbStorage());
+const kept = new HttpKept();
+const storage = new AccountStorage(new IndexedDbStorage(), kept);
+const review = new BrowserReviewService(new HttpReviewService(), new BrowserEngine(), storage);
+beforeRefresh(storage.refresh);
+
+let signedIn = false;
+/** Tells the storage whose account to use, before any page loads. */
+async function noted(session: Promise<Session>): Promise<Session> {
+  const s = await session;
+  signedIn = s.profile?.kind === 'account';
+  storage.setAccount(signedIn ? s.profile!.id : null);
+  return s;
+}
+class WebsiteSessionService extends HttpSessionService {
+  override session() {
+    return noted(super.session());
+  }
+  override continueAsGuest() {
+    return noted(super.continueAsGuest());
+  }
+  override signOut() {
+    return noted(super.signOut());
+  }
+  override importGuestData() {
+    return noted(super.importGuestData());
+  }
+}
+const sessions = new WebsiteSessionService();
+
+const climb: ClimbRemote = { get: () => kept.get('climb', 'run'), put: (value, savedAt) => kept.put('climb', 'run', value, savedAt) };
+const climbRemote = () => (signedIn ? climb : null);
 
 class WebsitePlayersService extends HttpPlayersService {
   override async feed() {
@@ -22,7 +56,11 @@ const players = new WebsitePlayersService();
 export function Website({ children }: { children: ReactNode }) {
   return (
     <ServiceContext.Provider value={review}>
-      <PlayersServiceContext.Provider value={players}>{children}</PlayersServiceContext.Provider>
+      <PlayersServiceContext.Provider value={players}>
+        <SessionServiceContext.Provider value={sessions}>
+          <ClimbRemoteContext.Provider value={climbRemote}>{children}</ClimbRemoteContext.Provider>
+        </SessionServiceContext.Provider>
+      </PlayersServiceContext.Provider>
     </ServiceContext.Provider>
   );
 }

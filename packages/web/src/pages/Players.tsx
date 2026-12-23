@@ -4,6 +4,7 @@ import { FollowButton } from '../components/FollowButton.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { useAnalysisUpdates, useFollowed } from '../hooks.ts';
+import { useOnReturn } from '../returns.ts';
 import { Link, navigate } from '../router.tsx';
 import { usePlayersService } from '../service.ts';
 import { addRecentSearch, OUTCOME_TEXT, feedPlayer, formatWhen, gameHref, playerHref, profileRatings, recordText, removeRecentSearch, searchSuggestions } from '../viewmodel.ts';
@@ -37,7 +38,7 @@ export function Players() {
   const followedKey = (followedNames ?? []).map((n) => n.toLowerCase()).sort().join(',');
 
   // Reload following and the feed whenever someone is followed or unfollowed.
-  useEffect(() => {
+  const loadFeed = () => {
     if (followedNames === null) return;
     players.following().then(setFollowing, fail);
     players.feed().then((f) => {
@@ -45,6 +46,10 @@ export function Players() {
       setFeedItems(f.items);
       void players.markFeedSeen();
     }, fail);
+  };
+  useOnReturn(loadFeed);
+  useEffect(() => {
+    loadFeed();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, followedKey]);
 

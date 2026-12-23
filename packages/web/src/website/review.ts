@@ -1,5 +1,6 @@
 // The review service on the website. Games and settings come from the server; the analysis runs
-// here, with the same scheduler the local app uses, and stays in this browser.
+// here, with the same scheduler the local app uses. The results are kept in this browser, and in
+// the account of whoever is signed in (account.ts).
 import {
   ANALYSIS_VERSION,
   AnalysisScheduler,
@@ -64,7 +65,7 @@ export class BrowserReviewService implements ReviewService {
     return `${ANALYSIS_VERSION}/${this.engine.id}/${gameId}`;
   }
 
-  /** Games from the server, with what this browser knows about their analysis. */
+  /** Games from the server, with what's known here about their analysis. */
   async withAnalysis(items: GameListItem[]): Promise<GameListItem[]> {
     const scheduler = await this.scheduler;
     return Promise.all(
@@ -112,7 +113,7 @@ export class BrowserReviewService implements ReviewService {
   openGame = (id: string) => this.view(id, true);
   peekGame = (id: string) => this.view(id, false);
 
-  /** Pasted games stay in this browser: nobody else has a use for them. */
+  /** Pasted games are read here, and kept with the reviews. */
   async importPgn(pgn: string): Promise<{ id: string }> {
     if (!pgn.trim()) throw new Error('empty PGN');
     const game = parseGame(pgn);

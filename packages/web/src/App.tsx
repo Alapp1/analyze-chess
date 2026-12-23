@@ -14,6 +14,7 @@ import { Review } from './pages/Review.tsx';
 import { Setup } from './pages/Setup.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { WEBSITE } from './mode.ts';
+import { beforeRefresh, refreshPages, useOnReturn } from './returns.ts';
 import { Link, usePath } from './router.tsx';
 import { SessionContext, useService, useSessionService } from './service.ts';
 
@@ -54,6 +55,22 @@ function Page({ session, setSession }: { session: Session | null; setSession: (s
     service.getSettings().then(setSettings, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, [service, profileId]);
 
+  // Another device or tab may have changed something: signed out, or saved other settings.
+  useOnReturn(() => {
+    sessions.session().then(setSession, () => {});
+    if (profileId) service.getSettings().then(setSettings, () => {});
+  });
+
+  // The local app keeps its own copy of the account's data: sync it on opening the app and on every
+  // return, before the pages load it. (The website reads the account directly.)
+  const syncs = !WEBSITE && session?.profile?.kind === 'account';
+  useEffect(() => {
+    if (!syncs) return;
+    const stop = beforeRefresh(() => sessions.syncNow());
+    void refreshPages();
+    return stop;
+  }, [syncs, sessions]);
+
   if (error) return <main className="setup"><p className="error">{error}</p></main>;
   if (!session) return null;
   if (path === '/about') return <About nav={!!settings?.username} />;
@@ -75,7 +92,7 @@ function Page({ session, setSession }: { session: Session | null; setSession: (s
   const review = path.match(/^\/puzzles\/review\/([A-Za-z0-9]+)$/);
   if (review) return <Puzzles key={review[1]} reviewId={review[1]} />;
   if (path === '/puzzles') return <Puzzles />;
-  if (path === '/climb' || path === '/rush') return <Rush key={session.profile.id} profileId={session.profile.id} />;
+  if (path === '/climb') return <Rush key={session.profile.id} profileId={session.profile.id} />;
   if (path === '/saved') return <Saved />;
   if (path === '/explore') return <Explore />;
   if (path === '/openings') return <Openings />;

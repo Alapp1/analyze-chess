@@ -18,7 +18,7 @@ Never run git or gh commands that change state. The user does all commits, stagi
   - `bun run test:engine`: real-Stockfish tests (1 thread, for reproducibility)
   - `bun run typecheck`
   - `bun run build` then `bun run app`: build the web app and run it at http://localhost:4321
-  - `bun run sync`: the sync service and account pages at http://localhost:4400 (dev mailer prints emails to the console; set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` for Google sign-in). The local app finds it via `SYNC_URL` (default http://localhost:4400).
+  - `bun run sync`: the sync service and account pages at http://localhost:4400 (dev mailer prints emails to the console; set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` for Google sign-in). The local app uses the live website unless `SYNC_URL` says otherwise (http://localhost:4400 for this one).
   - `bun run dev`: server plus Vite with hot reload at http://localhost:5173
   - `bun analyze <file.pgn> [--nodes 4e6] [--json]`: analyze a game
   - `bun run import-puzzles`: download and import the Lichess puzzle database into `.data/puzzles.db`

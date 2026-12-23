@@ -100,7 +100,7 @@ jobs:
       # The puzzles are too big for the repository. For new ones, see "New puzzles" in DEPLOY.md.
       - name: Download the puzzles
         env:
-          URL: https://github.com/Alapp1/analyze-chess/releases/download/puzzles-1/web-puzzles.db.zst
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/puzzles-1/web-puzzles.db.zst
           SHA256: 8a9e36801c32331f614d9c1e56f5eb00fb7d20df603af772a84d9c1959d4b98d
         run: |
           mkdir .data

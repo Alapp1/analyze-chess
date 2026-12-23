@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { INITIAL_FEN, openingAt, playSan, POPULAR_OPENINGS } from '@app/core';
+import { INITIAL_FEN, playSan, POPULAR_OPENINGS } from '@app/core';
 import { loadOpenings } from '../src/book.ts';
 
 const { book } = await loadOpenings();
@@ -11,8 +11,8 @@ describe('popular openings', () => {
     for (const o of group.openings)
       test(`${o.name}: legal, and the book names it`, () => {
         const line = playSan(INITIAL_FEN, o.moves.split(' '));
-        const opening = openingAt(book, [INITIAL_FEN, ...line.map((m) => m.fenAfter)]);
-        expect(opening).not.toBeNull();
+        const opening = line.map((m) => book.opening(m.fenAfter)).filter((o) => o !== null).at(-1);
+        expect(opening).toBeDefined();
         const name = key(opening!.name);
         expect(name.includes(key(o.name).split(':')[0]!) && name.includes((key(o.name).split(':')[1] ?? '').trim())).toBe(true);
       });

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MiniBoard } from '../components/MiniBoard.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { downloadText } from '../download.ts';
+import { useOnReturn } from '../returns.ts';
 import { Link, navigate } from '../router.tsx';
 import { useSavedService } from '../service.ts';
 import { formatWhen, lineText } from '../viewmodel.ts';
@@ -16,6 +17,8 @@ export function Saved() {
   useEffect(() => {
     service.listSaved().then(setItems, (e: unknown) => setError(String(e)));
   }, [service]);
+
+  useOnReturn(() => void service.listSaved().then(setItems, () => {}));
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
