@@ -4,7 +4,7 @@
 import { APP_TABS, APP_TITLE, SOURCE_URL } from '@app/core';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { renderSVG } from 'uqr';
-import { isLocalApp, nextPage } from './app-link.ts';
+import { arrivalError, isLocalApp, nextPage } from './app-link.ts';
 import logo from './logo.svg';
 import { authClient, currentAppOrigin, errorText, getConfig, type ServiceConfig } from './client.ts';
 
@@ -75,7 +75,7 @@ function HeaderIcon({ name }: { name: 'user' | 'settings' }) {
 }
 
 function useConfig(): ServiceConfig {
-  const [config, setConfig] = useState<ServiceConfig>({ google: false });
+  const [config, setConfig] = useState<ServiceConfig>({ google: false, emailTesting: false });
   useEffect(() => void getConfig().then(setConfig), []);
   return config;
 }
@@ -92,11 +92,11 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
   const [code, setCode] = useState('');
   const [useBackup, setUseBackup] = useState(false);
   const [trust, setTrust] = useState(false);
-  // Google sends people back here with ?error= when they cancel or it fails.
-  const [error, setError] = useState<string | null>(() => (new URLSearchParams(location.search).has('error') ? 'Google sign-in didn’t finish. Try again, or use your email.' : null));
+  // Google and the links in our emails lead back here with ?error= when they fail.
+  const [error, setError] = useState<string | null>(() => arrivalError(location.search));
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const here = location.href;
+  const here = withoutError(location.href);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -159,7 +159,7 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
 
   const google = () =>
     void run(async () => {
-      const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: withoutError(here), errorCallbackURL: withoutError(here) });
+      const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: here, errorCallbackURL: here });
       if (error) throw new Error(errorText(error));
     });
 
@@ -167,8 +167,9 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
     return (
       <>
         <p>
-          We sent a confirmation link to <strong>{email}</strong>. Open it to finish creating your account. It brings you back here, signed in.
+          We sent an email to <strong>{email}</strong>. Open the link in it to finish creating your account. It brings you back here, signed in.
         </p>
+        <p className="muted small">If that address already has an account, the email says how to sign in instead.</p>
         <p className="muted small">Nothing after a few minutes? Check your spam folder, or sign in with your new password and we’ll send another.</p>
         <button className="link" onClick={() => setMode('sign-in')}>
           Back to sign in
@@ -238,6 +239,11 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
         </button>
       )}
       <div className="or">Or with email</div>
+      {signingUp && config.emailTesting && (
+        <p className="info">
+          Creating an account with email isn’t open yet: we can’t send confirmation emails to most addresses. {config.google ? 'Continue with Google instead, or use' : 'You can use'} the website without an account and move your data into one later.
+        </p>
+      )}
       <form onSubmit={signingUp ? signUp : signIn}>
         {signingUp && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" autoComplete="name" />}
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email webauthn" required />
@@ -467,7 +473,7 @@ function DeleteAccount({ email }: { email: string }) {
       ) : (
         <form onSubmit={submit}>
           <p>
-            This permanently deletes the account for <strong className="email">{email}</strong> and everything synced with it: puzzle history and rating, saved lines and notes, follows and settings. It can’t be undone.
+            This permanently deletes the account for <strong className="email">{email}</strong> and everything kept with it: puzzle history and rating, saved lines and notes, game analyses, follows and settings. It can’t be undone.
           </p>
           <p className="muted">Your devices stop syncing. What the app has already saved on them stays there.</p>
           {hasPassword && (

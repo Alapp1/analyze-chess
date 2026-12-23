@@ -52,7 +52,9 @@ test('the environment picks the mailer', () => {
   expect(() => mailerFromEnv({}, false)).toThrow('RESEND_API_KEY');
   expect(() => mailerFromEnv({ RESEND_API_KEY: 'k' }, false)).toThrow('EMAIL_FROM');
   expect(mailerFromEnv({ RESEND_API_KEY: 'k' }, true).note).toContain('onboarding@resend.dev');
+  expect(mailerFromEnv({ RESEND_API_KEY: 'k' }, true).testing).toBe(true);
   const live = mailerFromEnv({ RESEND_API_KEY: 'k', EMAIL_FROM: 'App <a@example.com>' }, false);
+  expect(live.testing).toBe(false);
   expect(live.mailer).toBeInstanceOf(ResendMailer);
   expect(live.note).not.toContain('test sender');
 });

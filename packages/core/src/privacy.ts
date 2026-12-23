@@ -38,7 +38,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
       },
       {
         term: 'Account content',
-        text: 'The same settings, results, saved items and followed players listed above, stored with your account so that they are available on each device you use.',
+        text: 'The same settings, results, saved items and followed players listed above, and the analyses of the Chess.com games you review on the website (the most recent 500), stored with your account so that they are available on each device you use.',
       },
       {
         term: 'Session information',
@@ -53,7 +53,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     title: 'Information Stored on Your Device',
     paragraphs: [
-      'On the website, games are analyzed in your browser. Completed analyses, games you import, your theme preference and any unfinished Climb run are kept in your browser’s storage and are not sent to us. You can delete them by clearing the site’s data in your browser.',
+      'On the website, games are analyzed in your browser. Completed analyses, games you import, your theme preference and any unfinished Climb run are kept in your browser’s storage. If you are signed in, completed analyses of Chess.com games are also stored with your account; the rest is not sent to us, and without an account neither are analyses. You can delete the copies in your browser by clearing the site’s data there.',
       'When you use the local application without an account, all of your data remains on your computer, in the application’s data folder. Deleting that folder deletes the data.',
     ],
   },

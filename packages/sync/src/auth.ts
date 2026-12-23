@@ -94,6 +94,15 @@ export function createAuth(config: AuthConfig) {
       requireEmailVerification: true,
       minPasswordLength: MIN_PASSWORD_LENGTH,
       revokeSessionsOnPasswordReset: true,
+      // The page can't say the address is taken without telling strangers who has an account, so the
+      // email does. It must not confirm the address: someone else may have chosen that password.
+      onExistingUserSignUp: async ({ user }) => {
+        await config.mailer.send({
+          to: user.email,
+          subject: `You already have a ${APP_TITLE} account`,
+          text: `Someone tried to create an account with this email address, which already has one. If it was you, sign in here:\n${url.origin}/account\n\nIf you usually continue with Google, do that. If you don't remember your password, choose "Forgot password?" there to set a new one.\n\nIf it wasn't you, you can ignore this email.`,
+        });
+      },
       sendResetPassword: async ({ user, url }) => {
         await config.mailer.send({
           to: user.email,

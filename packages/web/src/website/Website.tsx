@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { HttpPlayersService, HttpReviewService } from '../api.ts';
 import { PlayersServiceContext, ServiceContext } from '../service.ts';
-import { BrowserEngine } from './engine.ts';
+import { HttpAccountAnalyses } from './account.ts';
+import { browserEngines, engineCount } from './engine.ts';
 import { BrowserReviewService } from './review.ts';
 import { IndexedDbStorage } from './storage.ts';
 
-const review = new BrowserReviewService(new HttpReviewService(), new BrowserEngine(), new IndexedDbStorage());
+const { engine, helpers } = browserEngines(engineCount(navigator.hardwareConcurrency, matchMedia('(pointer: coarse)').matches));
+const review = new BrowserReviewService(new HttpReviewService(), engine, new IndexedDbStorage(), helpers, new HttpAccountAnalyses());
 
 class WebsitePlayersService extends HttpPlayersService {
   override async feed() {

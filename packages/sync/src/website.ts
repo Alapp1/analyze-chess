@@ -17,6 +17,7 @@ import { LocalPuzzleService } from '@app/server/src/puzzle-service.ts';
 import type { PuzzleDb } from '@app/server/src/puzzles.ts';
 import { LocalSavedService } from '@app/server/src/saved-service.ts';
 import { LocalReviewService } from '@app/server/src/service.ts';
+import { ANALYSES_PATH, analysesRoute, MAX_ANALYSIS_BODY_BYTES } from './analyses.ts';
 import { CLIENT_IP_HEADER, type Auth } from './auth.ts';
 import { MAX_GUEST_RECORDS, type Guests } from './guests.ts';
 import { RateLimiter } from './rate-limit.ts';
@@ -38,7 +39,7 @@ export interface WebsiteDeps {
   rateLimit?: boolean;
 }
 
-/** Longest request body the website's own routes take (the largest is a saved line). */
+/** Longest request body the website's routes take, other than analyses (the largest is a saved line). */
 const MAX_BODY_BYTES = 256 * 1024;
 
 const guestData = (store: SyncStore, guestId: string): GuestData | null => {
@@ -79,11 +80,12 @@ export function createWebsite(deps: WebsiteDeps): (req: Request) => Promise<Resp
     const ip = req.headers.get(CLIENT_IP_HEADER) ?? 'unknown';
     if (deps.rateLimit !== false && !requests.take(ip)) return json({ error: 'Too many requests. Wait a few seconds and try again.' }, 429);
     // Signed in by cookie: only the website's own pages may change anything (blocks cross-site requests).
+    const forAnalyses = path === ANALYSES_PATH || path.startsWith(`${ANALYSES_PATH}/`);
     const changes = req.method !== 'GET' && req.method !== 'HEAD';
     if (changes && req.headers.get('origin') !== origin) return json({ error: 'forbidden' }, 403);
     if (changes) {
       const body = await req.arrayBuffer();
-      if (body.byteLength > MAX_BODY_BYTES) return json({ error: 'request too large' }, 413);
+      if (body.byteLength > (forAnalyses ? MAX_ANALYSIS_BODY_BYTES : MAX_BODY_BYTES)) return json({ error: 'request too large' }, 413);
       req = new Request(req.url, { method: req.method, headers: req.headers, ...(body.byteLength && { body }) });
     }
 
@@ -156,7 +158,8 @@ export function createWebsite(deps: WebsiteDeps): (req: Request) => Promise<Resp
       const id = user?.id ?? guest?.id;
       if (!id) return json({ error: 'sign in required' }, 401);
       // Pasted games stay in the browser.
-      if (path !== '/api/games/import') res = await handleApi(servicesFor(id, !user), req);
+      if (forAnalyses) res = await analysesRoute(store, user?.id ?? null, req, path);
+      else if (path !== '/api/games/import') res = await handleApi(servicesFor(id, !user), req);
     }
     const answer = res ?? json({ error: 'not found' }, 404);
     // Personal answers must never be kept by a shared cache.

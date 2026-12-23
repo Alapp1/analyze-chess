@@ -10,7 +10,7 @@ import { GUEST_TTL_MS, Guests, MAX_GUEST_RECORDS } from '../src/guests.ts';
 import { RateLimiter } from '../src/rate-limit.ts';
 import { WebApp } from '../src/static.ts';
 import { createWebsite } from '../src/website.ts';
-import { BASE, setup, signedUp } from './helpers.ts';
+import { BASE, PASSWORD, setup, signedUp } from './helpers.ts';
 
 const game = (id: string, white: string): GameSummary => ({
   id, url: `https://www.chess.com/game/${id}`, endTime: 1_760_000_000_000, timeClass: 'blitz', timeControl: '300', rated: true,
@@ -120,6 +120,51 @@ describe('the website', () => {
     expect((await v.call('/api/saved')).status).toBe(401);
   });
 
+  test('an account’s finished analyses are there in its other browsers, and only there', async () => {
+    const env = await site();
+    const me = await signedUp(env, 'me@example.com');
+    const other = await signedUp(env, 'other@example.com');
+    const [laptop, stranger, guest] = [env.visitor(me.c.jar), env.visitor(other.c.jar), env.visitor()];
+    await guest.call('/api/session/guest', 'POST');
+    const analysis = { key: 'v2|engine|abc', accuracy: { white: 81.5, black: null }, positions: [{ fen: 'x' }], moves: [] };
+    expect((await laptop.call('/api/analyses')).body).toEqual([]);
+    expect((await laptop.call('/api/analyses/g-1', 'PUT', analysis)).status).toBe(200);
+
+    const again = env.client();
+    await again.call('/api/auth/sign-in/email', { body: { email: 'me@example.com', password: PASSWORD } });
+    const phone = env.visitor(again.jar);
+    expect((await phone.call('/api/analyses')).body).toEqual([{ gameId: 'g-1', key: analysis.key, accuracy: analysis.accuracy }]);
+    expect((await phone.call('/api/analyses/g-1')).body).toEqual(analysis);
+
+    expect((await stranger.call('/api/analyses')).body).toEqual([]);
+    expect((await stranger.call('/api/analyses/g-1')).status).toBe(404);
+    expect((await guest.call('/api/analyses')).text).toBe('null');
+    expect((await guest.call('/api/analyses/g-1', 'PUT', analysis)).status).toBe(401);
+    expect((await env.visitor().call('/api/analyses')).status).toBe(401);
+    expect((await laptop.call('/api/analyses/g-1', 'PUT', analysis, { Origin: 'https://evil.example' })).status).toBe(403);
+    for (const bad of [null, [], { ...analysis, key: 1 }, { ...analysis, accuracy: { white: 'x', black: 1 } }, { ...analysis, moves: 'x' }]) {
+      expect((await laptop.call('/api/analyses/g-1', 'PUT', bad)).status).toBe(400);
+    }
+    expect((await laptop.call('/api/analyses/a%2Fb', 'PUT', analysis)).status).toBe(400);
+    // Longer than other requests may be, but not without limit.
+    const pad = (n: number) => ({ ...analysis, positions: ['x'.repeat(n)] });
+    expect((await laptop.call('/api/analyses/g-2', 'PUT', pad(400_000))).status).toBe(200);
+    expect((await laptop.call('/api/analyses/g-3', 'PUT', pad(1_100_000))).status).toBe(413);
+    const noise = Buffer.from(crypto.getRandomValues(new Uint8Array(60_000))).toString('hex') + Buffer.from(crypto.getRandomValues(new Uint8Array(60_000))).toString('hex');
+    expect((await laptop.call('/api/analyses/g-3', 'PUT', { ...analysis, positions: [noise] })).status).toBe(413);
+  });
+
+  test('an account keeps its latest analyses', async () => {
+    const { store } = await site();
+    const put = (gameId: string, now: number) => store.putAnalysis('u', { gameId, key: 'k', accuracy: { white: 1, black: 1 } }, { gameId }, now, 2);
+    put('a', 1);
+    put('b', 2);
+    put('a', 3); // analyzed again: now the newest
+    put('c', 4);
+    expect(store.analyses('u').map((a) => a.gameId).sort()).toEqual(['a', 'c']);
+    expect(store.getAnalysis('u', 'a')).toEqual({ gameId: 'a' });
+  });
+
   test('other sites can’t make changes, and oversized or malformed requests are refused', async () => {
     const { visitor } = await site();
     const v = visitor();
@@ -139,9 +184,10 @@ describe('the website', () => {
     await v.call('/api/players/feed/seen', 'POST');
     await v.call('/api/settings', 'PUT', { username: 'SomePlayer' });
     const n = (t: string) => env.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${t}`).get()!.n;
-    expect([n('user_meta'), n('sync_record')]).toEqual([1, 1]);
+    await v.call('/api/analyses/g1', 'PUT', { key: 'k', accuracy: { white: 1, black: 1 }, positions: [], moves: [] });
+    expect([n('user_meta'), n('sync_record'), n('account_analysis')]).toEqual([1, 1, 1]);
     await c.call('/api/auth/delete-user', { body: { password: 'correct horse battery' } });
-    expect([n('user_meta'), n('sync_record')]).toEqual([0, 0]);
+    expect([n('user_meta'), n('sync_record'), n('account_analysis')]).toEqual([0, 0, 0]);
     expect((await v.call('/api/settings')).status).toBe(401);
   });
 

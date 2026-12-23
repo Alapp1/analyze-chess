@@ -51,7 +51,7 @@ const google =
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
     ? { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET }
     : undefined;
-const { mailer, note: mailNote } = mailerFromEnv(process.env, dev);
+const { mailer, note: mailNote, testing: emailTesting } = mailerFromEnv(process.env, dev);
 const store = new SyncStore(db);
 const config: AuthConfig = {
   db,
@@ -93,7 +93,7 @@ const website = createWebsite({
   puzzles: puzzlesPath ? new PuzzleDb(openDb(puzzlesPath)) : null,
   web,
 });
-const app = createApp(auth, store, new AppAuth(db, auth), { google: !!google, website });
+const app = createApp(auth, store, new AppAuth(db, auth), { google: !!google, emailTesting, website });
 
 // Behind Fly's proxy the client address is in Fly-Client-IP (set by Fly); otherwise it's the
 // connection's. Either way it replaces any client-supplied value, so rate limits can't be dodged.

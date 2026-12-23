@@ -11,6 +11,19 @@ export function appOrigin(given: string | null, remembered: string | null, own: 
   return own;
 }
 
+/**
+ * What went wrong before this page opened (?error=…): an email confirmation link that didn't work,
+ * or Google sign-in. Better Auth writes the codes of its links in capitals.
+ */
+export function arrivalError(search: string): string | null {
+  const error = new URLSearchParams(search).get('error');
+  if (error === null) return null;
+  if (error === 'TOKEN_EXPIRED') return 'That confirmation link has expired. Sign in with your email and password and we’ll send a new one.';
+  if (error === 'INVALID_USER') return 'That confirmation link is for another account. Sign out of this one, then open it again.';
+  if (/^[A-Z_]+$/.test(error)) return 'That confirmation link doesn’t work. Sign in with your email and password and we’ll send a new one.';
+  return 'Google sign-in didn’t finish. Try again, or use your email.';
+}
+
 /** Where to go after signing in (?next=/settings): only a page of this website, else null. */
 export function nextPage(next: string | null, own: string): string | null {
   if (!next?.startsWith('/')) return null;

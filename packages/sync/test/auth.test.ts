@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { arrivalError } from '../web/app-link.ts';
 import { BASE, PASSWORD, setup, signedUp, sync, totp } from './helpers.ts';
 
 describe('email and password', () => {
@@ -25,6 +26,37 @@ describe('email and password', () => {
     const env = await setup();
     expect((await sync(env.client())).status).toBe(401);
     expect((await sync(env.client(), 'not-a-real-token')).status).toBe(401);
+  });
+
+  test('signing up with a taken address looks the same, and the email says to sign in', async () => {
+    const env = await setup();
+    const signUp = (email: string, password = PASSWORD) => env.client().call('/api/auth/sign-up/email', { body: { email, password, name: 'Me' } });
+    const first = await signUp('me@example.com');
+    const again = await signUp('me@example.com', 'some other password');
+    expect(again.status).toBe(first.status);
+    expect(Object.keys(again.body.user).sort()).toEqual(Object.keys(first.body.user).sort());
+    expect(env.mailer.sent).toHaveLength(2);
+    const mail = env.mailer.sent[1]!;
+    expect(mail).toMatchObject({ to: 'me@example.com', subject: 'You already have a Postgambit account' });
+    // Its link must not confirm the address: whoever signed up first may be someone else.
+    expect(env.mailer.lastLink('me@example.com')).toBe(`${BASE}/account`);
+    // The second password doesn't replace the first.
+    expect((await env.client().call('/api/auth/sign-in/email', { body: { email: 'me@example.com', password: 'some other password' } })).status).toBe(401);
+  });
+
+  test('a confirmation link that doesn’t work leads back to the page with a reason', async () => {
+    const env = await setup();
+    await env.client().call('/api/auth/sign-up/email', { body: { email: 'me@example.com', password: PASSWORD, name: 'Me', callbackURL: `${BASE}/account` } });
+    const broken = env.mailer.lastLink('me@example.com')!.replace(BASE, '').replace(/token=.{10}/, 'token=xxxxxxxxxx');
+    const to = new URL((await env.client().call(broken)).headers.get('location')!);
+    expect(to.pathname).toBe('/account');
+    expect(arrivalError(to.search)).toContain('confirmation link');
+  });
+
+  test('the page tells email links and Google apart', () => {
+    expect(arrivalError('')).toBeNull();
+    expect(arrivalError('?error=TOKEN_EXPIRED')).toContain('expired');
+    expect(arrivalError('?error=access_denied')).toContain('Google');
   });
 
   test('wrong password and short passwords are rejected', async () => {

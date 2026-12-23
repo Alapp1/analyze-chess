@@ -8,6 +8,19 @@ export const MAX_RECORDS_PER_USER = 200_000;
 
 export class SyncQuotaError extends Error {}
 
+/** Finished analyses kept per account; the oldest go first. About 11 KB each. */
+export const MAX_ANALYSES_PER_USER = 500;
+/** Largest analysis kept, compressed. A very long game comes to about 50 KB. */
+export const MAX_ANALYSIS_BYTES = 100 * 1024;
+
+/** What lists need to know about a stored analysis. */
+export interface AnalysisInfo {
+  gameId: string;
+  /** The analysis's own key: engine, settings, labeling version and moves. */
+  key: string;
+  accuracy: { white: number | null; black: number | null };
+}
+
 interface Row {
   collection: string;
   id: string;
@@ -40,6 +53,10 @@ export class SyncStore {
     db.run('CREATE INDEX IF NOT EXISTS sync_record_seq ON sync_record (user_id, seq)');
     // Small per-person values of the website that don't sync, e.g. when the feed was last seen.
     db.run('CREATE TABLE IF NOT EXISTS user_meta (user_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (user_id, key))');
+    // Finished analyses from the website, so an account's other browsers needn't repeat them.
+    db.run(`CREATE TABLE IF NOT EXISTS account_analysis (
+      user_id TEXT NOT NULL, game_id TEXT NOT NULL, key TEXT NOT NULL, accuracy TEXT NOT NULL,
+      gzip BLOB NOT NULL, saved_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))`);
   }
 
   /** Applies a device's changes, then returns what changed after its cursor (plus the winners of any it lost). One transaction. */
@@ -100,6 +117,34 @@ export class SyncStore {
     this.db.query('INSERT OR REPLACE INTO user_meta (user_id, key, json) VALUES (?, ?, ?)').run(userId, key, JSON.stringify(value));
   }
 
+  /** Keeps one analysis per game, the latest. False if it's too large. */
+  putAnalysis(userId: string, info: AnalysisInfo, analysis: unknown, now = Date.now(), max = MAX_ANALYSES_PER_USER): boolean {
+    if (this.deleted.has(userId)) throw new AccountDeletedError();
+    const gzip = Bun.gzipSync(JSON.stringify(analysis));
+    if (gzip.byteLength > MAX_ANALYSIS_BYTES) return false;
+    this.db.transaction(() => {
+      this.db
+        .query('INSERT OR REPLACE INTO account_analysis (user_id, game_id, key, accuracy, gzip, saved_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(userId, info.gameId, info.key, JSON.stringify(info.accuracy), gzip, now);
+      this.db
+        .query('DELETE FROM account_analysis WHERE user_id = ? AND game_id NOT IN (SELECT game_id FROM account_analysis WHERE user_id = ? ORDER BY saved_at DESC, rowid DESC LIMIT ?)')
+        .run(userId, userId, max);
+    })();
+    return true;
+  }
+
+  getAnalysis(userId: string, gameId: string): unknown {
+    const row = this.db.query<{ gzip: Uint8Array<ArrayBuffer> }, [string, string]>('SELECT gzip FROM account_analysis WHERE user_id = ? AND game_id = ?').get(userId, gameId);
+    return row ? JSON.parse(new TextDecoder().decode(Bun.gunzipSync(row.gzip))) : null;
+  }
+
+  analyses(userId: string): AnalysisInfo[] {
+    return this.db
+      .query<{ game_id: string; key: string; accuracy: string }, [string]>('SELECT game_id, key, accuracy FROM account_analysis WHERE user_id = ?')
+      .all(userId)
+      .map((r) => ({ gameId: r.game_id, key: r.key, accuracy: JSON.parse(r.accuracy) as AnalysisInfo['accuracy'] }));
+  }
+
   count(userId: string): number {
     return this.db.query<{ n: number }, [string]>('SELECT count(*) AS n FROM sync_record WHERE user_id = ?').get(userId)!.n;
   }
@@ -109,5 +154,6 @@ export class SyncStore {
     this.deleted.add(userId);
     this.db.query('DELETE FROM sync_record WHERE user_id = ?').run(userId);
     this.db.query('DELETE FROM user_meta WHERE user_id = ?').run(userId);
+    this.db.query('DELETE FROM account_analysis WHERE user_id = ?').run(userId);
   }
 }
