@@ -50,10 +50,11 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
     [service, theme, reviewId],
   );
 
+  const ready = !!count && !!profile;
   useEffect(() => {
-    if (count && profile) void next(profile.rating);
-    // Only when the database/profile first load, the theme changes, or the reviewed puzzle changes.
-  }, [count, !!profile, theme, reviewId]);
+    if (ready) void next(profile.rating);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new rating after each answer must not load the next puzzle; `next` changes with the theme and the reviewed puzzle
+  }, [ready, next]);
 
   const onFinish = useCallback(
     (solved: boolean) => {

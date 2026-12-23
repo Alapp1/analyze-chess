@@ -47,11 +47,12 @@ function Page({ session, setSession }: { session: Session | null; setSession: (s
   }, [sessions, setSession]);
 
   // Settings belong to the profile, so load them once one is active.
+  const profileId = session?.profile?.id;
   useEffect(() => {
-    if (!session?.profile) return;
+    if (!profileId) return;
     setSettings(null);
     service.getSettings().then(setSettings, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-  }, [service, session?.profile?.id]);
+  }, [service, profileId]);
 
   if (error) return <main className="setup"><p className="error">{error}</p></main>;
   if (!session) return null;

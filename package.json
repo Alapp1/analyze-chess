@@ -9,6 +9,7 @@
   "scripts": {
     "test": "bun test",
     "test:engine": "ENGINE_TESTS=1 bun test engine",
+    "lint": "oxlint --deny-warnings",
     "typecheck": "tsc -p packages/core && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server && tsc -p packages/web && tsc -p packages/sync && tsc -p packages/sync/web",
     "analyze": "bun packages/server/src/cli/analyze.ts",
     "build-book": "bun packages/server/scripts/build-book.ts",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
+    "oxlint": "1.99.0",
     "typescript": "^7.1.2"
   }
 }

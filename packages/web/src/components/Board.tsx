@@ -93,8 +93,10 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
     return () => cg.current?.destroy();
   }, []);
 
-  const dests = useMemo(() => (onMove ? (legalDests(fen) as Map<Key, Key[]>) : new Map()), [fen, !!onMove]);
+  const canMove = !!onMove;
+  const dests = useMemo(() => (canMove ? (legalDests(fen) as Map<Key, Key[]>) : new Map()), [fen, canMove]);
   const turn = turnOf(fen);
+  const [lastFrom, lastTo] = lastMove ?? [];
   const arrowKey = arrows.map((a) => a.from + a.to + a.brush).join(',');
 
   useEffect(() => {
@@ -102,17 +104,18 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
       fen,
       orientation,
       turnColor: turn,
-      lastMove: lastMove as Key[] | undefined,
+      lastMove: lastFrom && lastTo ? [lastFrom as Key, lastTo as Key] : undefined,
       check: isCheck(fen),
-      movable: { color: onMove ? turn : undefined, dests },
+      movable: { color: canMove ? turn : undefined, dests },
     });
-  }, [fen, orientation, lastMove?.[0], lastMove?.[1], dests, turn, !!onMove]);
+  }, [fen, orientation, lastFrom, lastTo, dests, turn, canMove]);
 
   useEffect(() => {
     const shapes: DrawShape[] = arrows
       .filter((a) => !(a.to && isKnightJump(a.from, a.to)))
       .map((a) => ({ orig: a.from as Key, dest: a.to as Key | undefined, brush: a.brush }));
     cg.current?.setAutoShapes(shapes);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `arrowKey` stands for `arrows`, which is a new array on every render
   }, [arrowKey]);
 
   const choosePromotion = (piece: string | null) => {
