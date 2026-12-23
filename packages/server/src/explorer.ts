@@ -16,10 +16,13 @@ export interface LichessExplorerOptions {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   cache?: HttpCache;
   now?: () => number;
+  /** Requests that may wait at once; more are refused. For the website, where everyone shares the queue. */
+  maxWaiting?: number;
 }
 
 export class LichessExplorer implements ExplorerService {
   private queue: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
   private pausedUntil = 0;
   private fetchFn: NonNullable<LichessExplorerOptions['fetch']>;
   private now: () => number;
@@ -42,7 +45,12 @@ export class LichessExplorer implements ExplorerService {
     const url = LichessExplorer.url(fen);
     const cached = this.opts.cache?.get(url);
     if (cached && this.now() - cached.fetchedAt < EXPLORER_FRESH_MS) return cached.json as ExplorerResult;
-    const run = this.queue.then(() => this.fetchResult(url, fen));
+    if (this.waiting >= (this.opts.maxWaiting ?? Infinity)) {
+      if (cached) return cached.json as ExplorerResult;
+      throw new ExplorerUnavailableError('The opening explorer is busy. Try again in a moment.');
+    }
+    this.waiting++;
+    const run = this.queue.then(() => this.fetchResult(url, fen)).finally(() => this.waiting--);
     this.queue = run.catch(() => undefined);
     return run;
   }

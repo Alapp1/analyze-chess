@@ -1,6 +1,7 @@
-import { createOpeningBook, createOpeningTheory, deepOpeningAt, type ExplorerResult, type GameListItem, type Opening, type OpeningBook, type OpeningEntry, type OpeningTheory, type PositionEval, type ReviewService } from '@app/core';
+import { createOpeningBook, createOpeningTheory, deepOpeningAt, type ExplorerResult, type GameListItem, type GameView, type Opening, type OpeningBook, type OpeningEntry, type OpeningTheory, type PositionEval, type ReviewService } from '@app/core';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useExplorerService, usePlayersService, useService } from './service.ts';
+import { analysisAfter, shownAccuracy } from './viewmodel.ts';
 
 /** Live engine output for `fen` (null = no search). Stops the search when the position changes. */
 export function useLiveEval(fen: string | null): { evaluation: PositionEval | undefined; final: boolean } {
@@ -72,17 +73,35 @@ export function useAnalysisUpdates(setItems: Dispatch<SetStateAction<GameListIte
   useEffect(
     () =>
       service.subscribe((e) => {
-        if (e.type === 'done' || e.type === 'provisional') return;
+        if (e.type === 'done') return; // a status event follows with the accuracy
         setItems((prev) =>
-          prev?.map((it) => {
-            if (it.summary.id !== e.gameId) return it;
-            if (e.type === 'progress') return { ...it, analysis: { state: 'running', done: e.done, total: e.total, phase: e.phase } };
-            return { ...it, analysis: e.status };
-          }) ?? prev,
+          prev?.map((it) => (it.summary.id === e.gameId ? { ...it, analysis: analysisAfter(it.analysis, e) } : it)) ?? prev,
         );
       }),
     [service, setItems],
   );
+}
+
+/**
+ * Full analyses for the listed games that are finished, by game id. Unfinished ones are left alone:
+ * opening a game moves it to the front of the analysis queue.
+ */
+export function useFinishedGames(items: GameListItem[]): Record<string, GameView> {
+  const service = useService();
+  const [views, setViews] = useState<Record<string, GameView>>({});
+  // Games being refined show their quick review, then load again once the full one is done.
+  const ready = items.filter((i) => shownAccuracy(i.analysis)).map((i) => ({ id: i.summary.id, done: i.analysis.state === 'done' }));
+  const key = ready.map((r) => `${r.id}:${r.done}`).join(' ');
+  useEffect(() => {
+    let live = true;
+    for (const { id, done } of ready)
+      if (!views[id]?.analysis || (done && views[id].analysis.provisional)) service.peekGame(id).then((v) => live && setViews((prev) => ({ ...prev, [id]: v })), () => {});
+    return () => {
+      live = false;
+    };
+    // `key` stands for `ready`; `views` is only read to skip what's already loaded.
+  }, [service, key]);
+  return views;
 }
 
 // Followed usernames, shared by every Follow button on screen.
@@ -102,8 +121,10 @@ export function useFollowed(): {
   const players = usePlayersService();
   const [names, setNames] = useState<string[] | null>(followedCache);
   useEffect(() => {
+    // The first one on a page asks; the rest share its answer.
+    if (followedListeners.size === 0) players.followedNames().then(setFollowed, () => {});
     followedListeners.add(setNames);
-    players.followedNames().then(setFollowed, () => {});
+    setNames(followedCache);
     return () => {
       followedListeners.delete(setNames);
     };

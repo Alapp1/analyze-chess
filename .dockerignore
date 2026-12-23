@@ -1,0 +1,12 @@
+# Only what the server and the website build need. Everything else stays out, above all .env and .data.
+*
+!package.json
+!bun.lock
+!tsconfig.base.json
+!packages
+!.data/web-puzzles.db
+packages/*/node_modules
+packages/*/test
+packages/*/dist
+**/.env
+**/.env.*

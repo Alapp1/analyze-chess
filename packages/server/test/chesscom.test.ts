@@ -44,7 +44,7 @@ describe('ChessComSource.recentGames', () => {
     const { src, requests } = source(twoMonths());
     await src.recentGames('  Me ', 1);
     expect(requests[0]!.url).toBe(ARCHIVES('me'));
-    expect(requests[0]!.headers['user-agent']).toBe(`${APP_NAME} (personal local app)`);
+    expect(requests[0]!.headers['user-agent']).toBe(`${APP_NAME} (local app)`);
   });
 
   test('a player with no games returns an empty list', async () => {

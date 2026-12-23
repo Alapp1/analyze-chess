@@ -1,11 +1,16 @@
 // Account pages, served by the sync service on its own domain (passkeys and Google sign-in are
 // bound to it). Routes: /app-login (connect the desktop app), /account (security settings),
-// /reset-password, and / (→ /account).
+// /reset-password.
+import { APP_TABS, APP_TITLE, SOURCE_URL } from '@app/core';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { renderSVG } from 'uqr';
-import { authClient, errorText, getConfig, type ServiceConfig } from './client.ts';
+import { isLocalApp, nextPage } from './app-link.ts';
+import logo from './logo.svg';
+import { authClient, currentAppOrigin, errorText, getConfig, type ServiceConfig } from './client.ts';
 
 const MIN_PASSWORD = 10;
+/** The chess app these pages belong to: the website, or the app on this computer. */
+const APP_URL = currentAppOrigin();
 
 export function App() {
   const path = location.pathname;
@@ -14,15 +19,58 @@ export function App() {
   return <Account />;
 }
 
-function Shell({ title, children }: { title: string; children: ReactNode }) {
+function Shell({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
-    <main className="shell">
-      <div className="brand">Chess Analyze</div>
-      <section className="card">
+    <div className="shell">
+      <header className="topbar">
+        <a href={`${APP_URL}/`} className="brand" title={`${APP_TITLE} home`} aria-label={`${APP_TITLE} home`}>
+          <img src={logo} alt="" width={30} height={30} />
+        </a>
+          <nav className="app-tabs">
+            {APP_TABS.map((t) => (
+              <a key={t.id} href={APP_URL + t.path}>
+                {t.label}
+              </a>
+            ))}
+          </nav>
+          <span className="header-icons">
+            <a href="/account" title="Account" aria-label="Account" className={location.pathname === '/account' || location.pathname === '/' ? 'active' : ''}>
+              <HeaderIcon name="user" />
+            </a>
+            <a href={`${APP_URL}/settings`} title="Settings" aria-label="Settings">
+              <HeaderIcon name="settings" />
+            </a>
+          </span>
+      </header>
+      <main className={wide ? 'page wide' : 'page'}>
         <h1>{title}</h1>
         {children}
-      </section>
-    </main>
+      </main>
+      <footer className="muted small">
+        <a href="/privacy">Privacy</a>
+        <a href={SOURCE_URL}>Source code</a>
+        <span>Not affiliated with Chess.com</span>
+      </footer>
+    </div>
+  );
+}
+
+/** The app's header icons (packages/web Icon.tsx). */
+function HeaderIcon({ name }: { name: 'user' | 'settings' }) {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {name === 'user' ? (
+        <>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4.5 20.5c.6-4 3.6-6.2 7.5-6.2s6.9 2.2 7.5 6.2" />
+        </>
+      ) : (
+        <>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </>
+      )}
+    </svg>
   );
 }
 
@@ -44,7 +92,8 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
   const [code, setCode] = useState('');
   const [useBackup, setUseBackup] = useState(false);
   const [trust, setTrust] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Google sends people back here with ?error= when they cancel or it fails.
+  const [error, setError] = useState<string | null>(() => (new URLSearchParams(location.search).has('error') ? 'Google sign-in didn’t finish. Try again, or use your email.' : null));
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const here = location.href;
@@ -66,7 +115,7 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
     void run(async () => {
       const { data, error } = await authClient.signIn.email({ email, password, callbackURL: here });
       if (error) {
-        if (error.status === 403) setInfo('Confirm your email first: we sent you a link.');
+        if (error.status === 403) return setInfo('Confirm your email first. We just sent you a new link.');
         throw new Error(errorText(error, 'Wrong email or password.'));
       }
       if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) setMode('two-factor');
@@ -110,7 +159,7 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
 
   const google = () =>
     void run(async () => {
-      const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: here });
+      const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: withoutError(here), errorCallbackURL: withoutError(here) });
       if (error) throw new Error(errorText(error));
     });
 
@@ -120,6 +169,7 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
         <p>
           We sent a confirmation link to <strong>{email}</strong>. Open it to finish creating your account. It brings you back here, signed in.
         </p>
+        <p className="muted small">Nothing after a few minutes? Check your spam folder, or sign in with your new password and we’ll send another.</p>
         <button className="link" onClick={() => setMode('sign-in')}>
           Back to sign in
         </button>
@@ -179,7 +229,7 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
       </div>
       {config.google && (
         <button className="wide" onClick={google} disabled={busy}>
-          Continue with Google
+          <GoogleMark /> Continue with Google
         </button>
       )}
       {!signingUp && (
@@ -187,7 +237,7 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
           Sign in with a passkey
         </button>
       )}
-      <div className="or">or with email</div>
+      <div className="or">Or with email</div>
       <form onSubmit={signingUp ? signUp : signIn}>
         {signingUp && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" autoComplete="name" />}
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email webauthn" required />
@@ -211,6 +261,24 @@ function AuthForms({ intro }: { intro?: ReactNode }) {
         )}
       </form>
     </>
+  );
+}
+
+function withoutError(href: string): string {
+  const url = new URL(href);
+  for (const p of ['error', 'error_description']) url.searchParams.delete(p);
+  return url.toString();
+}
+
+/** Google's "G", which its sign-in buttons must show. */
+function GoogleMark() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   );
 }
 
@@ -258,14 +326,14 @@ function AppLogin() {
   if (!session.data) {
     return (
       <Shell title="Sign in to sync">
-        <AuthForms intro={<p className="muted">Then you’ll connect Chess Analyze on your computer to this account.</p>} />
+        <AuthForms intro={<p className="muted">Then you’ll connect {APP_TITLE} on your computer to this account.</p>} />
       </Shell>
     );
   }
   return (
-    <Shell title="Connect Chess Analyze?">
+    <Shell title={`Connect ${APP_TITLE}?`}>
       <p>
-        The Chess Analyze app on this computer will sync puzzles, saved lines, follows and settings with <strong>{session.data.user.email}</strong>.
+        The {APP_TITLE} app on this computer will sync puzzles, saved lines, follows and settings with <strong>{session.data.user.email}</strong>.
       </p>
       {error && <p className="error">{error}</p>}
       <div className="row">
@@ -322,11 +390,16 @@ function ResetPassword() {
 
 function Account() {
   const session = authClient.useSession();
-  if (session.isPending) return <Shell title="Account">…</Shell>;
+  const next = nextPage(new URLSearchParams(location.search).get('next'), location.origin);
+  const goOn = !!session.data && !!next;
+  useEffect(() => {
+    if (goOn) location.replace(next!);
+  }, [goOn, next]);
+  if (session.isPending || goOn) return <Shell title="Account">…</Shell>;
   if (!session.data) {
     return (
-      <Shell title="Chess Analyze account">
-        <AuthForms />
+      <Shell title={`${APP_TITLE} account`}>
+        <AuthForms intro={new URLSearchParams(location.search).has('deleted') && <p className="info">Your account and everything synced with it have been deleted.</p>} />
       </Shell>
     );
   }
@@ -334,15 +407,84 @@ function Account() {
   return (
     <Shell title="Account">
       <p>
-        Signed in as <strong>{user.email}</strong>
+        Signed in as <strong className="email">{user.email}</strong>
       </p>
+      {isLocalApp(APP_URL, location.origin) && (
+        <p className="muted">
+          This is your account on the web. To sync the app on this computer, sign in from its <a href={`${APP_URL}/settings`}>Settings</a> too.
+        </p>
+      )}
       <Passkeys />
       <TwoFactor enabled={!!user.twoFactorEnabled} />
       <ChangePassword />
       <button className="link" onClick={() => void authClient.signOut().then(() => location.reload())}>
         Sign out of this browser
       </button>
+      <DeleteAccount email={user.email} />
     </Shell>
+  );
+}
+
+function DeleteAccount({ email }: { email: string }) {
+  const [open, setOpen] = useState(false);
+  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    void authClient.listAccounts().then(({ data, error }) => {
+      if (error || !data) setError(errorText(error, 'Couldn’t load your account. Reload the page and try again.'));
+      else setHasPassword(data.some((a) => a.providerId === 'credential'));
+    });
+  }, [open]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error } = await authClient.deleteUser(hasPassword ? { password } : {});
+    if (!error) {
+      location.href = '/account?deleted';
+      return;
+    }
+    setBusy(false);
+    setError(
+      error.code === 'SESSION_EXPIRED'
+        ? 'You signed in a while ago. Sign out of this browser, sign in again, then delete the account.'
+        : error.code === 'INVALID_PASSWORD'
+          ? 'Wrong password.'
+          : errorText(error),
+    );
+  }
+
+  return (
+    <div className="section">
+      <h2>Delete account</h2>
+      {!open ? (
+        <button onClick={() => setOpen(true)}>Delete account…</button>
+      ) : (
+        <form onSubmit={submit}>
+          <p>
+            This permanently deletes the account for <strong className="email">{email}</strong> and everything synced with it: puzzle history and rating, saved lines and notes, follows and settings. It can’t be undone.
+          </p>
+          <p className="muted">Your devices stop syncing. What the app has already saved on them stays there.</p>
+          {hasPassword && (
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" aria-label="Password" autoComplete="current-password" autoFocus required />
+          )}
+          {error && <p className="error">{error}</p>}
+          <div className="row">
+            <button type="button" onClick={() => setOpen(false)} disabled={busy}>
+              Keep account
+            </button>
+            <button className="danger" disabled={busy || hasPassword === null}>
+              {busy ? 'Deleting…' : 'Delete account'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 

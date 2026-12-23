@@ -43,7 +43,7 @@ const scheduler = new AnalysisScheduler(
   QUICK_SETTINGS,
 );
 const source = new ChessComSource({ cache: new HttpCache(db) });
-const service = new LocalReviewService({ source, scheduler, cache, store, openings });
+const service = new LocalReviewService({ source, scheduler, store, openings });
 const players = new LocalPlayersService({ source, store, review: service });
 const explorer = new LichessExplorer({ cache: new HttpCache(db) });
 const puzzlesPath = join(DATA_DIR, 'puzzles.db');

@@ -89,7 +89,7 @@ describe('passkeys', () => {
     const { token } = await signedUp(env);
     const res = await env.client().call('/api/auth/passkey/generate-register-options', { token });
     expect(res.status).toBe(200);
-    expect(res.body.rp).toMatchObject({ id: 'localhost', name: 'Chess Analyze' });
+    expect(res.body.rp).toMatchObject({ id: 'localhost', name: 'Postgambit' });
     expect(res.body.challenge).toBeTruthy();
   });
 

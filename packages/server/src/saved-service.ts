@@ -6,14 +6,14 @@ import {
   type SavedItem,
   type SavedService,
 } from '@app/core';
-import type { AppStore } from './db.ts';
+import type { PersonalStore } from './db.ts';
 import { BadRequestError, NotFoundError } from './service.ts';
 
 const ID = /^[0-9a-f-]{8,64}$/i;
 
 export class LocalSavedService implements SavedService {
   constructor(
-    private store: AppStore,
+    private store: PersonalStore,
     private now: () => number = Date.now,
   ) {}
 

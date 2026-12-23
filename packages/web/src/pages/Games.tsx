@@ -46,28 +46,33 @@ export function Games({ username }: { username: string }) {
 
   useAnalysisUpdates(setItems);
 
+  const toolbar = (
+    <>
+      <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Which games">
+        <option value={RECENT}>Recent games</option>
+        {months.map((m) => (
+          <option key={m} value={m}>
+            {formatMonth(m)}
+          </option>
+        ))}
+      </select>
+      <button className="icon-button" onClick={() => setImporting(true)} title="Import PGN" aria-label="Import PGN">
+        <Icon name="import" />
+      </button>
+      <button className={`icon-button ${loading ? 'spinning' : ''}`} onClick={() => void load()} disabled={loading} title="Refresh" aria-label="Refresh">
+        <Icon name="refresh" />
+      </button>
+    </>
+  );
+
   return (
     <main className="games-page">
-      <Nav active="games">
-        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Which games">
-          <option value={RECENT}>Recent games</option>
-          {months.map((m) => (
-            <option key={m} value={m}>
-              {formatMonth(m)}
-            </option>
-          ))}
-        </select>
-        <button className="icon-button" onClick={() => setImporting(true)} title="Import PGN" aria-label="Import PGN">
-          <Icon name="import" />
-        </button>
-        <button className={`icon-button ${loading ? 'spinning' : ''}`} onClick={() => void load()} disabled={loading} title="Refresh" aria-label="Refresh">
-          <Icon name="refresh" />
-        </button>
-      </Nav>
+      <Nav active="games" />
 
+      {!items && <div className="filters">{toolbar}</div>}
       {error && <p className="error">{error}</p>}
       {!items && !error && <p className="muted">Loading games from chess.com…</p>}
-      {items && <GameTable items={items} username={username} timeClass={timeClass} />}
+      {items && <GameTable items={items} username={username} timeClass={timeClass} toolbar={toolbar} />}
 
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </main>

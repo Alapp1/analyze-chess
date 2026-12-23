@@ -298,7 +298,7 @@ As built:
 - **Masters explorer (deep main lines):** the named-opening data stops where each name becomes fixed (the Italian is 3 moves), so deep main lines come from games.
   - `server/src/explorer.ts` queries the Lichess explorer's Masters database (no login; the lichess-games database now needs one). It sends one request at a time, pauses for 60 s after a 429 as Lichess asks, caches each position for 30 days in `http_cache`, and falls back to stale data when offline. Castling (e1h1) is converted to standard UCI.
   - Core `explorer.ts` defines `mainLine`, which follows the most-played move until it has fewer than 300 master games, capped at 60 plies. With lower cutoffs it ran into single games; at 300 the lines end near where books do (Najdorf about move 16, Italian about move 13).
-  - Explore and Study show a Masters card: each move's share, game count, and a white/draw/black bar. Its **Main line** button replaces what follows the current move with the main line, leaving the board where it is so → steps through it.
+  - Explore and Study show a Masters card: each move's share, game count, and a white/draw/black bar. Its **Main line** button continues the moves on the board with the main line (from their end, even when you've stepped back; only an earlier main line is replaced), leaving the board where it is so → steps through it.
 - **Openings page (`/openings`, its own tab):** the opening browser on the left, the board in the middle, and moves, Masters (with Main line) and Theory on the right. Explore now has just the engine, moves and Masters, and the empty "move a piece" box is gone. All three screens share `Workbench` with a `mode`.
 - **chess.com-style names and better search (2026-12-23):**
   - chess.com doesn't publish its opening database. Its deeper names are a named variation plus the moves after it ("Caro-Kann Defense: Exchange Variation, 3...cxd5 4.Nf3"), and every chess.com game PGN carries that name in its `ECOUrl` header.
@@ -318,6 +318,34 @@ As built:
 - **Import PGN** is an icon button (arrow into a tray).
 - **Eval bar:** shows a short label (`evalBarText`: "0.3", "12", "M4") so it fits the 22px bar. The full eval is on hover.
 - **Home:** the header shows your avatar and chess.com ratings, which link to your player page. The puzzle box shows only the rating, plus Solve and Rush links. The Saved box is gone.
+
+## 6c. Visual redesign (2026-12-23)
+
+- **Who and what:** a club player checking the game they just finished, usually on a laptop. The primary action is opening the latest game and stepping through its turning points.
+- **Visual idea:** the eval graph is the signature. It's a black-and-white band under the board in the review, large on Home for the latest game, and row-sized for earlier games. White's share is always the light part, whichever side you played. The corners are slightly rounded and the line is a monotone curve, so it's smooth without inventing swings.
+- **Color:** a neutral page, near-black or (Settings → Appearance) near-white, or matching the system; dark is the default. The wood board (maple and walnut), honey-amber primary buttons and label colors are the same in both. Tokens are `light-dark()` pairs at the top of `styles.css`.
+- **Logo:** a pawn split by the eval line, in `web/public/logo.svg`. It replaces the name in the nav and is the browser-tab icon. `components/Logo.tsx` is the same drawing, colored for the theme.
+- **Footer:** `App.tsx` puts one footer (About, Privacy, the Chess.com non-affiliation notice) on every page, at the bottom of the window or below longer content.
+- **Move categories:** counts per label sit beside the move list, so they're visible without scrolling. In short or narrow windows they become a strip of symbols above the moves.
+- **Layout:** every page with the nav uses one width (1600px), so the nav doesn't move between pages. Side columns are divided by rules, not boxes. The review sizes its board from the window height so the board, controls and graph fit without scrolling at 1440×900.
+- **Turning points:** brilliant, great, miss, mistake and blunder (`isTurningPoint`), the same moves the graph marks. Buttons, or Shift + ← / →, jump between them.
+- **Home** only loads full analyses for finished games, because `openGame` moves an unfinished game to the front of the analysis queue.
+- **Opening lists** put the moves under the name and wrap both, so nothing is cut off.
+- **Window widths:** pages are checked from 1920px down to 390px, including half-screen windows, with 26-letter usernames: nothing overlaps or scrolls sideways. In tables, names and openings shorten first; then chess.com's accuracy goes (1100px), then the secondary columns (900px). Players stacks its columns at 1380px, Openings moves its details under the board at 1200px, and the nav tabs get their own row at 860px.
+- **Motion:** pages crossfade and the tab line slides (View Transitions), dialogs and opening groups unfold, the graph cursor glides. All of it is off with reduced motion.
+- **Lists keep the accuracy while a game is refined.** The quick pass's accuracy and graph stay, and a thin line under the number fills as the full analysis runs. `AnalysisState` carries the quick accuracy, and lists load graphs with `peekGame` (`/api/games/:id?peek=1`), which never starts or reorders analysis.
+- **Explore in Puzzles and Climb:** an answered puzzle opens on a free board with the engine and its solution, in place of the puzzle board. In Climb every answered puzzle can be opened during a run (the clock keeps running) and all of them are shown at the end.
+- **Climb** (was Rush) shows the import instructions when the puzzle database is missing, like Puzzles does.
+
+## 6d. Publishing (2026-12-23)
+
+- **Name:** Postgambit (`core/src/app.ts`). `SOURCE_URL` keeps the old repository name until it's renamed on GitHub.
+- **Chess.com's conditions** ([help page](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it)): the public API may be used, even commercially, if we don't copy their board colors, pieces, sounds, move classification glyphs, feature names or UI, don't disrupt their service, and clearly say we aren't affiliated. So:
+  - Move symbols are round badges with traditional annotations (!!, !, ?!, ?, ??) and our own drawings of common symbols (star, thumbs-up, checkmark, book, cross), in our own colors (`LabelGlyph`, `LABEL_META`), except that Best, Excellent, Good and Book keep their original symbols and colors, which are close to Chess.com's (the user's choice). An abstract set was tried and rejected as hard to read. Some risk remains, because Chess.com lists its glyphs as its own; swapping ours means changing those two places.
+  - "Rush" is now **Climb** in the interface, at `/climb` (`/rush` still works). Code and stored records keep `rush`, so synced data doesn't change. Its format (3 minutes, 5 minutes or no clock; three misses) is still the same as Puzzle Rush's.
+  - The non-affiliation notice is in the footer of every page.
+- **Privacy policy:** `core/src/privacy.ts`, shown at `/privacy` in the app and on the sync service. It names who runs the service with a contact address (`CONTACT`), Fly.io and Resend, and self-service account deletion is in place. If continuous backups are turned on, name Tigris too.
+- **iOS:** chessground and chessops are GPL and belong to other people, and App Store terms are widely seen as conflicting with the GPL. Settle this before starting the port (permission, or a board and rules library under another license; Stockfish has the same problem).
 
 ## 7. Accounts, players and following (planning, 2026-12-23)
 
@@ -366,7 +394,6 @@ As built:
 - **Rate limiting:** per client address. `main.ts` sets `x-client-ip` from the connection, or from `Fly-Client-IP` on Fly, and overwrites any value a client sent.
 - **Sync:** core `sync.ts` defines the protocol and the conflict rule (`incomingWins`, `mergeChanges`). The server's `SyncStore` keeps one table of envelopes per user with per-user sequence numbers, accepts up to 500 changes per request, stores at most 200,000 records per user, and pages its responses. If a cursor is past the end (for example after a server restore), the response comes back with a lower cursor, and the device should then re-send everything.
 - **Tests:** two simulated devices converge after conflicting offline edits; deletions win when they're later; puzzle attempts from both devices are kept; a new device catches up in pages. The account flows are tested over HTTP: sign-up, verification, bearer tokens, reset, TOTP, backup codes used once, passkey options, the Google redirect and rate limits.
-- **Not yet:** a real email provider (the dev mailer prints to the console), a Google OAuth client, and the sign-in pages.
 
 **How devices will sign in (step 4).** Passkeys are bound to the service's domain, so sign-in happens on the hosted site's pages, never inside the local app at localhost. The local app opens `https://<service>/app-login?redirect_uri=http://127.0.0.1:<port>/auth/callback&code_challenge=…` in the browser. After sign-in there, the site redirects back with a one-time code, and the local server exchanges the code plus its PKCE verifier for a bearer token, which it stores in the profile database. iOS later does the same through `ASWebAuthenticationSession`. Only loopback redirect URIs (plus the iOS app's scheme later) are allowed.
 
@@ -386,16 +413,28 @@ As built:
   - `importGuestData` merges guest records with the same rule as sync and queues them. It's idempotent: the prompt only counts guest records not already in the account.
 - **Change tracking:** every personal write notes the record in `sync_outbox`. Re-noting gives it a new seq, so an edit made during a sync isn't cleared. Incoming changes go through `applyIncoming`, which uses core `parseIncoming` validation and `incomingWins` and doesn't touch the outbox.
 - **`SyncClient`:** syncs 2 s after a change, every 5 minutes, and on demand. It sends batches of 500 and keeps going until both sides are done. If the server's cursor goes backwards (a restore), it re-sends everything.
-- **Settings → Account:** sign in, or the email with sync status, Sync now, "Security settings ↗" (the hosted page), Sign out, and "Bring it over" when the guest profile has data. The welcome screen's Create account and Sign in buttons now work.
+- **Settings → Account:** sign in, or the email with sync status, Sync now, "Manage account" (the hosted page), Sign out, and "Bring it over" when the guest profile has data. The welcome screen's Create account and Sign in buttons now work.
 - **Config:** the local app's `SYNC_URL` defaults to http://localhost:4400 (`bun run sync`).
-- **Still needed before real users:** an email provider (the dev mailer prints to the console), the Google OAuth client (below), and hosting (step 5).
+- **Still needed before real users:** a domain (for email to anyone but us, see below), the Google OAuth client (below), and hosting (step 5).
+
+**Email and account deletion (2026-12-23): built.**
+- **Email:** Resend, over its HTTP API (`ResendMailer`), chosen by `RESEND_API_KEY` and `EMAIL_FROM`. In development without a key, emails print to the console; elsewhere the service refuses to start without one. One retry with an idempotency key. Sending happens in the background, so response times don't reveal which addresses have accounts, and failures are logged without addresses. Signing in with an unconfirmed address sends a new link.
+- **No domain yet:** Resend's test sender (`onboarding@resend.dev`) only delivers to the Resend account's own address. That's enough to test. A domain is needed before anyone else can sign up with email.
+- **Changing the hostname later breaks passkeys** (they're bound to it) and needs a new Google redirect URI, so settle the domain before inviting people.
+- **Deletion:** on the account page, needing the password, or a sign-in within the last day for accounts without one. It removes the user, sessions, sign-in methods, two-factor secrets, passkeys, pending codes and all synced records, then sends a last email. SQLite's foreign keys are off, so `removeUserRows` does this explicitly. A sync already under way can't write records back. Devices become signed out and keep their local copy.
+
+**Hosting setup (2026-12-23): written, not deployed yet.** Steps are in `DEPLOY.md`.
+- One Fly machine (`fly.toml`, `packages/sync/Dockerfile`) with SQLite on a volume. It stops when idle and starts on the next request. The public address defaults to `https://<app>.fly.dev`, so no domain is needed to start.
+- **Backups:** Litestream 0.5.21 (pinned by checksum) streams to Fly's storage and keeps a week. `start.sh` restores onto an empty volume before starting, and (unless `SNAPSHOTS_ONLY=1`, used for now on Fly's free plan, which has no storage add-on) refuses to start without backup storage or if a backup can't be read. Rehearsed locally with a folder as the storage: an account survived losing the disk. The privacy policy says deleted data is gone from backups within two weeks, so change it if the retention changes.
+- The connect-the-app check compares with the public address, because Fly passes requests on as http.
+- The account pages use the app's look and theme, which the app passes in the address (`accountPageUrl`) along with its own address. Their header has the app's tabs (`APP_TABS`) and leads back to it. A person icon by Settings opens the account page from anywhere in the app, or starts sign-in for guests (`AccountButton`). Only loopback addresses are accepted, so a crafted link can't redirect anyone.
 
 **Setting up Google sign-in:**
 1. In the Google Cloud console, create a project.
 2. Configure the OAuth consent screen: External. While in testing, add yourself as a test user.
 3. Under Credentials, create an OAuth client ID of type Web application.
 4. Add the authorized redirect URIs: `http://localhost:4400/api/auth/callback/google`, and later `https://<host>/api/auth/callback/google`.
-5. Run the service with `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… bun run sync`.
+5. Put `GOOGLE_CLIENT_ID=…` and `GOOGLE_CLIENT_SECRET=…` in `.env` and restart `bun run sync`. On Fly, use `fly secrets set`.
 
 **Build order:**
 1. **Players** (no account needed): games by any username, the player page, search, following plus recent opponents. This is the API's `/api/players/:u/...` routes. Review takes the player's perspective from the game.
@@ -406,9 +445,15 @@ As built:
 
 **Hosting (decided 2026-12-23): Fly.io.** One Bun server with SQLite on a volume, backed up by Litestream. It serves the website, auth, sync and puzzles.
 
-**One server, two modes.** The same `packages/server` runs as:
-- **Local** (your Mac): single user, native Stockfish, background pre-analysis. Its personal data is a local copy that syncs with the hosted server.
-- **Hosted:** many users, no Stockfish. Personal routes are scoped to the signed-in account, and the hosted database *is* the website's data, so the website needs no sync of its own. Analysis runs in the browser (Stockfish WASM) while a review is open. The resulting game analyses can be stored per account, so a game reviewed on one device opens instantly on another.
+**One UI, two servers (built 2026-12-23).** `packages/web` runs against either:
+- **Local** (`packages/server`): single user, native Stockfish, background pre-analysis. Its personal data is a local copy that syncs with the hosted server.
+- **Hosted** (`packages/sync`): many users, no Stockfish. It answers the same API through `handleApi` and the same services as the local server, with one change: personal data goes through `RecordStore`, which reads and writes the account's sync records directly. So the website needs no sync of its own, and changes there reach connected devices.
+  - **Guests** get a random cookie and their own records (at most 5,000), deleted after 90 days without a visit. Signing in offers to move them into the account.
+  - **Analysis runs in the browser** (`packages/web/src/website`, loaded only there): Stockfish 19 Lite in a Web Worker behind the `Engine` interface (`UciEngine` is shared with the native engine), driven by the same `AnalysisScheduler`. Quick pass 100k nodes, full 1M, live 5M. Finished analyses, positions in progress and pasted games are kept in IndexedDB. No background pre-analysis, to spare visitors' batteries.
+  - **Limits:** 300 requests at once then 5 per second per address, 20 new guests per hour per address, and a cap on waiting Chess.com and Lichess requests, since everyone shares one queue. Downloaded games live in `cache.db`, kept under 1.5 GB and not backed up.
+  - **Puzzles:** about 507,000 of the 6.2 million (`bun run web-puzzles`, 97 MB), shipped in the image. A puzzle someone solved in the local app may be missing from it, and then can't be reopened on the website.
+  - **Not done:** storing finished analyses per account (so another device has them), several engine threads or workers for speed.
+  - **Engine measurements (2026-12-23, 8-core Linux desktop, 16 positions, Node rather than a browser):** Stockfish 19 lite (npm `stockfish` 19.0.1, 1.7 MB) searches about 690k nodes/s on one thread and 3.0M on four; native Stockfish does 820k on one thread. At 1M nodes the lite engine's average win% differed from a 6M native search by 1.3–1.5 points, against 1.0 for native at 1M. The full network is 94 MB, too big to download. Four threads need the page to send `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, which chess.com's avatar images may not load under.
 - **iOS (later):** keeps its own copy for offline use and syncs like the local app.
 
 ## Open questions

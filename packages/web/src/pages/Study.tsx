@@ -4,6 +4,7 @@ import { Board, type Arrow } from '../components/Board.tsx';
 import { EngineLines } from '../components/EngineLines.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
 import { ExplorerCard } from '../components/ExplorerCard.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { OpeningName } from '../components/OpeningName.tsx';
 import { OpeningBrowser } from '../components/OpeningBrowser.tsx';
@@ -12,7 +13,7 @@ import { TheoryMoves } from '../components/TheoryMoves.tsx';
 import { useExplorer, useLiveEval, useOpening, useOpeningBook, useOpeningTheory } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
 import { useExplorerService, useSavedService } from '../service.ts';
-import { defaultSavedName, evalBarText, evalText, lineAfterMove, lineRows, lineStartsWith, lineText, whiteWin } from '../viewmodel.ts';
+import { defaultSavedName, evalBarText, evalText, lineAfterMove, lineRows, lineStartsWith, lineText, mainLineStart, whiteWin } from '../viewmodel.ts';
 
 /** A saved position or line, opened for study. */
 export function Study({ id }: { id: string }) {
@@ -30,7 +31,7 @@ export function Study({ id }: { id: string }) {
         <Nav active="saved" />
         <p className="error">{error}</p>
         <Link to="/saved" className="button">
-          ← Saved
+          Back to saved
         </Link>
       </main>
     );
@@ -73,12 +74,15 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
   const explorer = useExplorerService();
   const masters = useExplorer(fen);
   const [mainLineBusy, setMainLineBusy] = useState(false);
+  /** Where the masters' main line begins in `line`; the moves before it are yours or the opening's. */
+  const [mainFrom, setMainFrom] = useState<number | null>(null);
 
   const go = useCallback((c: number) => setCursor(Math.max(0, Math.min(line.length, c))), [line.length]);
   const onMove = useCallback(
     (uci: string) => {
       try {
         const r = lineAfterMove(startFen, line, cursor, uci);
+        if (r.line !== line) setMainFrom(null);
         setLine(r.line);
         setCursor(r.cursor);
         setStatus(null);
@@ -91,6 +95,7 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
   const reset = (fenToUse: string) => {
     setStartFen(fenToUse);
     setLine([]);
+    setMainFrom(null);
     setCursor(0);
     setStatus(null);
   };
@@ -135,14 +140,17 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
     }
   }
 
-  /** Replaces what follows the current move with the masters' main line; the board stays put so → steps through it. */
+  /** Continues the line with the masters' main line; the board stays put so → steps through it. */
   async function loadMainLine() {
     setMainLineBusy(true);
     setStatus(null);
     try {
-      const moves = await explorer.mainLine(fen);
-      if (moves.length === 0) return setStatus('Masters have no main line from here.');
-      setLine([...line.slice(0, cursor), ...playLine(fen, moves)]);
+      const keep = mainLineStart(line.length, cursor, mainFrom);
+      const from = keep === 0 ? startFen : line[keep - 1]!.fenAfter;
+      const moves = await explorer.mainLine(from);
+      if (moves.length === 0) return setStatus('Masters have no main line after these moves.');
+      setLine([...line.slice(0, keep), ...playLine(from, moves)]);
+      setMainFrom(mainFrom ?? keep);
     } catch (err) {
       setStatus(err instanceof Error ? err.message : String(err));
     } finally {
@@ -151,18 +159,21 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
   }
 
   /** Loads a named line from the starting position, at move 0 so → steps through it. */
-  function playOpening(sans: string[]) {
+  const playOpening = useCallback((sans: string[]) => {
     const played = playSan(INITIAL_FEN, sans);
     setStartFen(INITIAL_FEN);
     setLine(played);
+    setMainFrom(null);
     setCursor(0); // start at the beginning: step through it with →
     setStatus(null);
-  }
+  }, []);
+  const isOnBoard = useCallback((sans: string[]) => startFen === INITIAL_FEN && lineStartsWith(line, sans), [startFen, line]);
 
   function revert() {
     if (!item) return;
     setStartFen(item.startFen);
     setLine(item.moves.length ? playLine(item.startFen, item.moves) : []);
+    setMainFrom(null);
     setCursor(item.moves.length);
     setStatus(null);
   }
@@ -180,14 +191,14 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
       <Nav active={mode === 'openings' ? 'openings' : item ? 'saved' : 'explore'}>
         {item && (
           <Link to="/saved" className="button">
-            ← All saved
+            All saved
           </Link>
         )}
       </Nav>
       <div className={mode === 'openings' ? 'openings-grid' : 'review-grid'}>
         {mode === 'openings' && theory && (
           <aside className="card openings-aside">
-            <OpeningBrowser theory={theory} isActive={(sans) => startFen === INITIAL_FEN && lineStartsWith(line, sans)} onLoad={playOpening} />
+            <OpeningBrowser theory={theory} isActive={isOnBoard} onLoad={playOpening} />
           </aside>
         )}
         <section className="board-col">
@@ -195,12 +206,12 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
             <EvalBar win={whiteWin(live.evaluation)} text={evalBarText(live.evaluation)} title={evalText(live.evaluation)} orientation={orientation} />
             <Board fen={fen} orientation={orientation} lastMove={shown ? [shown.uci.slice(0, 2), shown.uci.slice(2, 4)] : undefined} arrows={arrows} onMove={onMove} />
           </div>
-          <div className="nav">
-            <button onClick={() => go(0)} title="Start (↑)">⏮</button>
-            <button onClick={() => go(cursor - 1)} title="Back (←)">◀</button>
-            <button onClick={() => go(cursor + 1)} title="Forward (→)">▶</button>
-            <button onClick={() => go(line.length)} title="End (↓)">⏭</button>
-            <button onClick={() => setFlipped((f) => !f)} title="Flip board (f)">⇅ Flip</button>
+          <div className="board-controls">
+            <button className="step" onClick={() => go(0)} title="Start (↑)"><Icon name="first" /></button>
+            <button className="step" onClick={() => go(cursor - 1)} title="Back (←)"><Icon name="prev" /></button>
+            <button className="step" onClick={() => go(cursor + 1)} title="Forward (→)"><Icon name="next" /></button>
+            <button className="step" onClick={() => go(line.length)} title="End (↓)"><Icon name="last" /></button>
+            <button onClick={() => setFlipped((f) => !f)} title="Flip board (f)"><Icon name="flip" /> Flip</button>
           </div>
         </section>
 
@@ -215,7 +226,7 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
                 {item.note && <p className="saved-note full">{item.note}</p>}
                 {item.source && (
                   <Link to={`/game/${encodeURIComponent(item.source.gameId)}?ply=${item.source.ply}`} className="muted small">
-                    From {item.source.title || 'a game'} ↗
+                    From {item.source.title || 'a game'}
                   </Link>
                 )}
               </>

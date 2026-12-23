@@ -1,6 +1,6 @@
 // Per-user record storage for sync. Records are opaque JSON envelopes; the server only applies
 // the conflict rule (core `incomingWins`) and numbers accepted changes per user.
-import { incomingWins, SYNC_LIMITS, type SyncChange, type SyncRequest, type SyncResponse } from '@app/core';
+import { incomingWins, parseSyncRequest, SYNC_LIMITS, type SyncChange, type SyncCollection, type SyncRequest, type SyncResponse } from '@app/core';
 import type { Database } from 'bun:sqlite';
 
 /** Records one user may store, tombstones included. Generous for real use, bounded against abuse. */
@@ -25,17 +25,26 @@ const toChange = (r: Row): SyncChange => ({
   data: JSON.parse(r.json) as Record<string, unknown>,
 });
 
+/** A device was mid-sync while its account was deleted. */
+export class AccountDeletedError extends Error {}
+
 export class SyncStore {
+  /** Accounts deleted since the service started, so a sync already under way can't write records back. */
+  private deleted = new Set<string>();
+
   constructor(private db: Database) {
     db.run(`CREATE TABLE IF NOT EXISTS sync_record (
       user_id TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL,
       seq INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL, json TEXT NOT NULL,
       PRIMARY KEY (user_id, collection, id))`);
     db.run('CREATE INDEX IF NOT EXISTS sync_record_seq ON sync_record (user_id, seq)');
+    // Small per-person values of the website that don't sync, e.g. when the feed was last seen.
+    db.run('CREATE TABLE IF NOT EXISTS user_meta (user_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (user_id, key))');
   }
 
   /** Applies a device's changes, then returns what changed after its cursor (plus the winners of any it lost). One transaction. */
-  sync(userId: string, req: SyncRequest, limit: number = SYNC_LIMITS.changesPerRequest): SyncResponse {
+  sync(userId: string, req: SyncRequest, limit: number = SYNC_LIMITS.changesPerRequest, maxRecords = MAX_RECORDS_PER_USER): SyncResponse {
+    if (this.deleted.has(userId)) throw new AccountDeletedError();
     return this.db.transaction(() => {
       const get = this.db.query<Row, [string, string, string]>('SELECT * FROM sync_record WHERE user_id = ? AND collection = ? AND id = ?');
       const put = this.db.query(
@@ -53,7 +62,7 @@ export class SyncStore {
           if (row && !same && row.seq <= req.cursor) lost.push(toChange(row));
           continue;
         }
-        if (!row && ++count > MAX_RECORDS_PER_USER) throw new SyncQuotaError('record limit reached');
+        if (!row && ++count > maxRecords) throw new SyncQuotaError('record limit reached');
         put.run(userId, c.collection, c.id, ++seq, c.updatedAt, c.deleted ? 1 : 0, JSON.stringify(c.data));
       }
       const rows = this.db
@@ -65,12 +74,40 @@ export class SyncStore {
     })();
   }
 
+  /** One collection of a user's records, tombstones included, oldest change first. */
+  records(userId: string, collection: SyncCollection): SyncChange[] {
+    return this.db.query<Row, [string, string]>('SELECT * FROM sync_record WHERE user_id = ? AND collection = ? ORDER BY seq').all(userId, collection).map(toChange);
+  }
+
+  record(userId: string, collection: SyncCollection, id: string): SyncChange | null {
+    const row = this.db.query<Row, [string, string, string]>('SELECT * FROM sync_record WHERE user_id = ? AND collection = ? AND id = ?').get(userId, collection, id);
+    return row ? toChange(row) : null;
+  }
+
+  /** Stores changes made on the website, checked and numbered like a device's, so devices pick them up. */
+  put(userId: string, changes: SyncChange[], maxRecords?: number): void {
+    const { changes: checked } = parseSyncRequest({ cursor: 0, changes });
+    this.sync(userId, { cursor: Number.MAX_SAFE_INTEGER, changes: checked }, 1, maxRecords);
+  }
+
+  getMeta<T>(userId: string, key: string): T | null {
+    const row = this.db.query<{ json: string }, [string, string]>('SELECT json FROM user_meta WHERE user_id = ? AND key = ?').get(userId, key);
+    return row ? (JSON.parse(row.json) as T) : null;
+  }
+
+  setMeta(userId: string, key: string, value: unknown): void {
+    if (this.deleted.has(userId)) throw new AccountDeletedError();
+    this.db.query('INSERT OR REPLACE INTO user_meta (user_id, key, json) VALUES (?, ?, ?)').run(userId, key, JSON.stringify(value));
+  }
+
   count(userId: string): number {
     return this.db.query<{ n: number }, [string]>('SELECT count(*) AS n FROM sync_record WHERE user_id = ?').get(userId)!.n;
   }
 
   /** Removes everything for a user (account deletion). */
   deleteUser(userId: string): void {
+    this.deleted.add(userId);
     this.db.query('DELETE FROM sync_record WHERE user_id = ?').run(userId);
+    this.db.query('DELETE FROM user_meta WHERE user_id = ?').run(userId);
   }
 }

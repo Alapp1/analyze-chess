@@ -8,7 +8,8 @@ export interface Credit {
 }
 
 export const SOFTWARE: Credit[] = [
-  { name: 'Stockfish', url: 'https://github.com/official-stockfish/Stockfish', use: 'Chess engine. Not bundled: run as a separate program.', license: 'GPL-3.0' },
+  { name: 'Stockfish', url: 'https://github.com/official-stockfish/Stockfish', use: 'Chess engine. The local app runs your own copy as a separate program.', license: 'GPL-3.0' },
+  { name: 'Stockfish.js', url: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.1', use: 'Stockfish 19 Lite for the browser, used by the website', license: 'GPL-3.0' },
   { name: 'chessground', url: 'https://github.com/lichess-org/chessground', use: 'Board UI', license: 'GPL-3.0-or-later' },
   { name: 'chessops', url: 'https://github.com/niklasf/chessops', use: 'Chess rules, FEN, SAN, PGN', license: 'GPL-3.0-or-later' },
   { name: 'React', url: 'https://react.dev/', use: 'UI framework', license: 'MIT' },

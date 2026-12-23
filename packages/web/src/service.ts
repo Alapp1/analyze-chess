@@ -1,4 +1,4 @@
-import type { ExplorerService, PlayersService, PuzzleService, SessionService, ReviewService, SavedService } from '@app/core';
+import type { Session, ExplorerService, PlayersService, PuzzleService, SessionService, ReviewService, SavedService } from '@app/core';
 import { createContext, useContext } from 'react';
 import { HttpExplorerService, HttpPlayersService, HttpPuzzleService, HttpSessionService, HttpReviewService, HttpSavedService } from './api.ts';
 
@@ -24,6 +24,9 @@ export const PlayersServiceContext = createContext<PlayersService>(new HttpPlaye
 export function usePlayersService(): PlayersService {
   return useContext(PlayersServiceContext);
 }
+
+/** Who's using the app, for parts far from App (the header). Null while loading. */
+export const SessionContext = createContext<Session | null>(null);
 
 export const SessionServiceContext = createContext<SessionService>(new HttpSessionService());
 

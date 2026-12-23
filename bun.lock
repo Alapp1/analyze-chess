@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "chess-analyze",
+      "name": "postgambit",
       "devDependencies": {
         "@types/bun": "^1.5.0",
         "typescript": "^7.1.2",
@@ -25,6 +25,7 @@
       "name": "@app/sync",
       "dependencies": {
         "@app/core": "workspace:*",
+        "@app/server": "workspace:*",
         "@better-auth/passkey": "1.7.31",
         "better-auth": "^1.7.31",
         "react": "^19.3.1",

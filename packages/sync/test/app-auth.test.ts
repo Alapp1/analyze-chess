@@ -84,6 +84,14 @@ describe('device sign-in handoff', () => {
     expect(res.status).toBe(403);
   });
 
+  test('works behind a proxy that passes requests on as http', async () => {
+    const env = await setup({ baseURL: 'https://sync.example' });
+    const ask = (origin: string) =>
+      env.app(new Request('http://sync.example/api/app-auth/code', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: '{}' }));
+    expect((await ask('https://sync.example')).status).toBe(401); // past the origin check, not signed in
+    expect((await ask('http://sync.example')).status).toBe(403);
+  });
+
   test('the device session is separate: signing out of the browser keeps the app signed in', async () => {
     const env = await setup();
     const v = verifier();

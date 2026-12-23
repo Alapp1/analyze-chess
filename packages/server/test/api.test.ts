@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { AnalysisScheduler, NO_BOOK, type GameListItem, type GameView, type ReviewEvent } from '@app/core';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/api.ts';
@@ -24,11 +24,13 @@ beforeAll(async () => {
   scheduler = new AnalysisScheduler({ engine: new FakeEngine(), cache, isBook: NO_BOOK }, { nodes: 1, multiPv: 2 });
   const games = [0, 1, 2].map((i) => ({ ...toSummary(ccGame({ end: 3000 - i }))!, id: `g${i}` }));
   const source = { recentGames: async () => games, months: async () => ['2026-12'], monthGames: async () => games };
-  const service = new LocalReviewService({ source, scheduler, cache, store });
+  const service = new LocalReviewService({ source, scheduler, store });
 
   const dist = mkdtempSync(join(tmpdir(), 'web-dist-'));
   writeFileSync(join(dist, 'index.html'), '<!doctype html><title>app</title>');
   writeFileSync(join(dist, 'app.js'), 'console.log(1)');
+  mkdirSync(join(dist, 'assets'));
+  writeFileSync(join(dist, 'assets', 'index-abc.js'), 'console.log(2)');
 
   const puzzleDb = openDb(':memory:');
   await importPuzzles(puzzleDb, streamLines(Bun.file(join(import.meta.dir, 'fixtures', 'puzzles.csv')).stream()), { minPopularity: -100 });
@@ -42,6 +44,11 @@ beforeAll(async () => {
 afterAll(() => stop?.());
 
 describe('API', () => {
+  test('built files are cached for good; pages and other files are not', async () => {
+    const cache = async (path: string) => (await fetch(base + path)).headers.get('cache-control');
+    expect(await cache('/assets/index-abc.js')).toContain('immutable');
+    for (const path of ['/', '/openings', '/app.js', '/assets/gone.js']) expect(await cache(path)).toBeNull();
+  });
   test('settings round trip', async () => {
     expect(await (await fetch(`${base}/api/settings`)).json()).toEqual({ username: null, preAnalyzeCount: 5 });
     const res = await fetch(`${base}/api/settings`, { method: 'PUT', body: JSON.stringify({ username: 'Me', preAnalyzeCount: 1 }) });

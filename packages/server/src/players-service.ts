@@ -18,7 +18,7 @@ import {
   type PlayerSource,
   type PlayersService,
 } from '@app/core';
-import type { AppStore } from './db.ts';
+import type { PersonalStore } from './db.ts';
 import { BadRequestError, type LocalReviewService } from './service.ts';
 
 /** Games per followed player that go into the feed. */
@@ -32,7 +32,7 @@ const HEAD_TO_HEAD_MONTHS = 12;
 
 export interface LocalPlayersDeps {
   source: GameSource & PlayerSource;
-  store: AppStore;
+  store: PersonalStore;
   review: Pick<LocalReviewService, 'listItems'>;
   now?: () => number;
 }

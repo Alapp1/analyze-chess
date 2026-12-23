@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { GameSummary } from '@app/core';
-import { addRecentSearch, feedPlayer, gameHref, joinedText, playerHref, profileRatings, recordText, searchSuggestions } from '../src/viewmodel.ts';
+import { addRecentSearch, feedPlayer, gameHref, joinedText, playerHref, profileRatings, recordText, removeRecentSearch, searchSuggestions } from '../src/viewmodel.ts';
 
 describe('links', () => {
   test('game links open from another player\'s side with ?as=', () => {
@@ -15,6 +15,11 @@ describe('recent searches', () => {
     expect(addRecentSearch(['b', 'A'], ' a ')).toEqual(['a', 'b']);
     expect(addRecentSearch(['1', '2', '3'], '4', 3)).toEqual(['4', '1', '2']);
   });
+});
+
+test('removeRecentSearch drops one name in any case', () => {
+  expect(removeRecentSearch(['Hikaru', 'bob'], 'hikaru')).toEqual(['bob']);
+  expect(removeRecentSearch(['bob'], 'amy')).toEqual(['bob']);
 });
 
 describe('searchSuggestions', () => {

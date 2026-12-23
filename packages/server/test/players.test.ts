@@ -54,7 +54,7 @@ function setup() {
   const store = new AppStore(db);
   const scheduler = new AnalysisScheduler({ engine: new FakeEngine(), cache, isBook: NO_BOOK }, { nodes: 1, multiPv: 1 });
   const source = new FakeSource();
-  const review = new LocalReviewService({ source, scheduler, cache, store });
+  const review = new LocalReviewService({ source, scheduler, store });
   let clock = 1000;
   const players = new LocalPlayersService({ source, store, review, now: () => clock });
   store.saveSettings({ username: 'Me', preAnalyzeCount: 2 });

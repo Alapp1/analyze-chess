@@ -3,7 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Chess Analyze account</title>
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+    <script>
+      // The app sends its theme along; remember it for later visits. Dark, like the app, if there's none.
+      (() => {
+        let theme = new URLSearchParams(location.search).get('theme');
+        try {
+          if (theme) localStorage.setItem('theme', theme);
+          else theme = localStorage.getItem('theme');
+        } catch {}
+        document.documentElement.dataset.theme = theme === 'light' || theme === 'system' ? theme : 'dark';
+      })();
+    </script>
+    <title>Postgambit account</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>

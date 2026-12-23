@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseGame, type LabeledMove, type PositionEval } from '@app/core';
+import { INITIAL_FEN, parseGame, playSan, POPULAR_OPENINGS, type LabeledMove, type PositionEval } from '@app/core';
 import {
   applyBoardMove,
   bestLineBefore,
@@ -10,6 +10,8 @@ import {
   formatMonth,
   graphAreaPath,
   graphPoints,
+  lineText,
+  numberedMoves,
   plyAtX,
   shownFen,
   stepExploration,
@@ -60,13 +62,36 @@ describe('eval graph', () => {
     ]);
   });
   test('area path closes along the bottom edge', () => {
-    expect(graphAreaPath([{ ply: 0, x: 0, y: 50 }, { ply: 1, x: 10, y: 20 }], 100)).toBe('M0.0,100 L0.0,50.0 L10.0,20.0 L10.0,100 Z');
+    expect(graphAreaPath([{ ply: 0, x: 0, y: 50 }, { ply: 1, x: 10, y: 20 }], 100)).toBe('M0.0,100 L0.0,50.0 C3.3,50.0 6.7,20.0 10.0,20.0 L10.0,100 Z');
     expect(graphAreaPath([], 100)).toBe('');
+  });
+  test('the curve never goes beyond the points on either side', () => {
+    const ys = [50, 48, 90, 91, 0, 0, 100, 60, 20, 19];
+    const path = graphAreaPath(ys.map((y, ply) => ({ ply, x: ply * 10, y })), 100);
+    const curves = [...path.matchAll(/C[\d.-]+,([\d.-]+) [\d.-]+,([\d.-]+) /g)];
+    expect(curves).toHaveLength(ys.length - 1);
+    curves.forEach((c, i) => {
+      const [low, high] = [Math.min(ys[i]!, ys[i + 1]!), Math.max(ys[i]!, ys[i + 1]!)];
+      for (const y of [Number(c[1]), Number(c[2])]) {
+        expect(y).toBeGreaterThanOrEqual(low - 0.05);
+        expect(y).toBeLessThanOrEqual(high + 0.05);
+      }
+    });
   });
   test('plyAtX rounds to the nearest ply and clamps', () => {
     expect(plyAtX(49, 100, 10)).toBe(5);
     expect(plyAtX(-5, 100, 10)).toBe(0);
     expect(plyAtX(500, 100, 10)).toBe(10);
+  });
+});
+
+describe('numberedMoves', () => {
+  test('matches the text from playing the moves', () => {
+    for (const o of POPULAR_OPENINGS.flatMap((g) => g.openings)) {
+      const sans = o.moves.split(' ');
+      expect(numberedMoves(sans)).toBe(lineText(playSan(INITIAL_FEN, sans)));
+    }
+    expect(numberedMoves([])).toBe('');
   });
 });
 

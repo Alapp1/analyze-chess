@@ -1,10 +1,11 @@
 import type { Session, Settings } from '@app/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { About } from './pages/About.tsx';
 import { Games } from './pages/Games.tsx';
 import { Home } from './pages/Home.tsx';
 import { Player } from './pages/Player.tsx';
 import { Players } from './pages/Players.tsx';
+import { Privacy } from './pages/Privacy.tsx';
 import { Puzzles } from './pages/Puzzles.tsx';
 import { Rush } from './pages/Rush.tsx';
 import { Saved } from './pages/Saved.tsx';
@@ -12,21 +13,38 @@ import { Explore, Openings, Study } from './pages/Study.tsx';
 import { Review } from './pages/Review.tsx';
 import { Setup } from './pages/Setup.tsx';
 import { Welcome } from './pages/Welcome.tsx';
-import { usePath } from './router.tsx';
-import { useService, useSessionService } from './service.ts';
+import { WEBSITE } from './mode.ts';
+import { Link, usePath } from './router.tsx';
+import { SessionContext, useService, useSessionService } from './service.ts';
 
+/** Every page, with the footer at the bottom of the window or of the content, whichever is lower. */
 export function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  return (
+    <div className="shell">
+      <SessionContext.Provider value={session}>
+        <Page session={session} setSession={setSession} />
+      </SessionContext.Provider>
+      <footer className="footer">
+        <Link to="/about">About</Link>
+        <Link to="/privacy">Privacy</Link>
+        <span>Not affiliated with Chess.com</span>
+      </footer>
+    </div>
+  );
+}
+
+function Page({ session, setSession }: { session: Session | null; setSession: (s: Session) => void }) {
   const service = useService();
   const sessions = useSessionService();
   const path = usePath();
-  const [session, setSession] = useState<Session | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unreachable = (err: unknown) => setError(`Can't reach the local server (${err instanceof Error ? err.message : err}). Is it running?`);
+    const unreachable = (err: unknown) => setError(WEBSITE ? 'Can’t reach the server. Check your connection and reload the page.' : `Can't reach the local server (${err instanceof Error ? err.message : err}). Is it running?`);
     sessions.session().then(setSession, unreachable);
-  }, [sessions]);
+  }, [sessions, setSession]);
 
   // Settings belong to the profile, so load them once one is active.
   useEffect(() => {
@@ -35,14 +53,13 @@ export function App() {
     service.getSettings().then(setSettings, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, [service, session?.profile?.id]);
 
-  const onSession = useCallback((s: Session) => setSession(s), []);
-
   if (error) return <main className="setup"><p className="error">{error}</p></main>;
   if (!session) return null;
   if (path === '/about') return <About nav={!!settings?.username} />;
+  if (path === '/privacy') return <Privacy nav={!!settings?.username} />;
   if (!session.profile) return <Welcome onStarted={setSession} />;
   if (!settings) return null;
-  if (!settings.username || path === '/settings') return <Setup settings={settings} session={session} onSaved={setSettings} onSession={onSession} />;
+  if (!settings.username || path === '/settings') return <Setup settings={settings} session={session} onSaved={setSettings} onSession={setSession} />;
 
   const game = path.match(/^\/game\/([^/]+)$/);
   if (game) {
@@ -57,7 +74,7 @@ export function App() {
   const review = path.match(/^\/puzzles\/review\/([A-Za-z0-9]+)$/);
   if (review) return <Puzzles key={review[1]} reviewId={review[1]} />;
   if (path === '/puzzles') return <Puzzles />;
-  if (path === '/rush') return <Rush />;
+  if (path === '/climb' || path === '/rush') return <Rush />;
   if (path === '/saved') return <Saved />;
   if (path === '/explore') return <Explore />;
   if (path === '/openings') return <Openings />;

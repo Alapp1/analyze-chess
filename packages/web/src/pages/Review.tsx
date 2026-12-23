@@ -1,12 +1,15 @@
-import { colorOf, deepOpeningAt, type Color, type GameAnalysis, type GameView, type LabeledMove, type PositionEval } from '@app/core';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { colorOf, deepOpeningAt, outcomeOf, type Color, type GameAnalysis, type GameView, type LabeledMove, type PositionEval } from '@app/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Board, type Arrow } from '../components/Board.tsx';
+import { ColorTag } from '../components/ColorTag.tsx';
 import { EngineLines } from '../components/EngineLines.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { EvalGraph } from '../components/EvalGraph.tsx';
+import { LabelCounts } from '../components/LabelCounts.tsx';
 import { LabelGlyph } from '../components/LabelGlyph.tsx';
 import { SaveDialog } from '../components/SaveDialog.tsx';
+import { Nav } from '../components/Nav.tsx';
 import { OpeningName } from '../components/OpeningName.tsx';
 import { useLiveEval, useOpeningBook } from '../hooks.ts';
 import { Link } from '../router.tsx';
@@ -17,6 +20,7 @@ import {
   betterMoveArrow,
   defaultSavedName,
   fenAt,
+  formatWhen,
   gameTitle,
   lineText,
   evalBarText,
@@ -24,14 +28,16 @@ import {
   explorationMoveText,
   formatAccuracy,
   LABEL_META,
-  LABEL_ORDER,
   labelCounts,
   lastMoveAt,
   moveComment,
   moveRows,
+  isTurningPoint,
   progressText,
+  resultHeadline,
   shownFen,
   stepExploration,
+  turningPointFrom,
   whiteWin,
   type Exploration,
   type MoveCell,
@@ -129,6 +135,14 @@ export function Review({ id, username }: { id: string; username: string }) {
     [exploration, goGame, ply],
   );
 
+  const goTurning = useCallback(
+    (direction: 1 | -1) => {
+      const target = turningPointFrom(labels, exploration?.basePly ?? ply, direction);
+      if (target !== null) goGame(target);
+    },
+    [labels, exploration, ply, goGame],
+  );
+
   const onBoardMove = useCallback(
     (uci: string) => {
       if (!view) return;
@@ -149,7 +163,8 @@ export function Review({ id, username }: { id: string; username: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'ArrowLeft') step(-1);
+      if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) goTurning(e.key === 'ArrowLeft' ? -1 : 1);
+      else if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
       else if (e.key === 'ArrowUp' || e.key === 'Home') goGame(0);
       else if (e.key === 'ArrowDown' || e.key === 'End') goGame(total);
@@ -159,15 +174,30 @@ export function Review({ id, username }: { id: string; username: string }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step, goGame, total, exploration]);
+  }, [step, goGame, goTurning, total, exploration]);
+
+  // Keep the current move visible in the list, scrolling only the list (never the page).
+  const moveList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = moveList.current;
+    const active = list?.querySelector('.move.active');
+    if (!list) return;
+    if (!active) {
+      if (ply === 0) list.scrollTop = 0;
+      return;
+    }
+    const l = list.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    if (a.top < l.top || a.bottom > l.bottom) list.scrollTop += a.top - l.top - (l.height - a.height) / 2;
+  }, [ply, exploration, view]);
 
   const rows = useMemo(() => (view ? moveRows(view.game, labels) : []), [view, labels]);
   const fen = view ? shownFen(view.game, ply, exploration) : null;
   const live = useLiveEval(exploration && exploration.cursor > 0 ? fen : null);
   const openingBook = useOpeningBook();
 
-  if (error && !view) return <main className="review"><p className="error">{error}</p></main>;
-  if (!view || !fen) return <main className="review"><p className="muted">Loading game…</p></main>;
+  if (error && !view) return <main className="review"><Nav active="games" /><p className="error">{error}</p></main>;
+  if (!view || !fen) return <main className="review"><Nav active="games" /><p className="muted">Loading game…</p></main>;
 
   const { summary, game } = view;
   const myColor: Color = colorOf(summary, username) ?? 'white';
@@ -230,10 +260,18 @@ export function Review({ id, username }: { id: string; username: string }) {
 
   const player = (c: Color) => (
     <div className="player-bar">
-      <span className={`dot ${c}`} />
-      <strong>{summary[c].username}</strong> <span className="muted">({summary[c].rating || '?'})</span>
+      <ColorTag color={c} short />
+      <strong>{summary[c].username}</strong> <span className="muted">{summary[c].rating || 'unrated'}</span>
+      <span className="accuracy">
+        {summary.sourceAccuracy && <span className="muted small">chess.com {formatAccuracy(summary.sourceAccuracy[c])}</span>}
+        {accuracy && <strong title="Accuracy">{formatAccuracy(accuracy[c])}</strong>}
+      </span>
     </div>
   );
+  const turningPoints = labels.filter(isTurningPoint).length;
+  const here = exploration?.basePly ?? ply;
+  const previousTurn = turningPointFrom(labels, here, -1);
+  const nextTurn = turningPointFrom(labels, here, 1);
 
   const cell = (c: MoveCell | undefined) =>
     c ? (
@@ -251,26 +289,9 @@ export function Review({ id, username }: { id: string; username: string }) {
 
   return (
     <main className="review">
-      <header className="topbar">
-        <Link to="/" className="button icon-button" title="Home" ariaLabel="Home">
-          <Icon name="home" />
-        </Link>
-        <Link to="/games" className="button">
-          ← Games
-        </Link>
-        <span className="muted">
-          {summary.timeClass} · {new Date(summary.endTime).toLocaleString()}
-        </span>
-        <OpeningName opening={opening} />
-        <span className="spacer" />
-        {summary.url && (
-          <a href={summary.url} target="_blank" rel="noreferrer" className="muted">
-            View on chess.com ↗
-          </a>
-        )}
-      </header>
+      <Nav active="games" />
 
-      <div className="review-grid">
+      <div className="review-grid review-stage">
         <section className="board-col">
           {player(oppColor)}
           <div className="board-row">
@@ -278,50 +299,38 @@ export function Review({ id, username }: { id: string; username: string }) {
             <Board fen={fen} orientation={myColor} lastMove={lastMove} label={current?.label} arrows={arrows} onMove={onBoardMove} />
           </div>
           {player(myColor)}
-          <div className="nav">
-            <button onClick={() => goGame(0)} title="Start (↑)">⏮</button>
-            <button onClick={() => step(-1)} title="Back (←)">◀</button>
-            <button onClick={() => step(1)} title="Forward (→)">▶</button>
-            <button onClick={() => goGame(total)} title="End (↓)">⏭</button>
-            <button className="save-btn" onClick={() => setSaving('position')} title="Save this position">
-              ☆ Save position
-            </button>
-          </div>
-          {savedId && (
-            <div className="saved-toast">
-              Saved. <Link to={`/saved/${savedId}`}>Open it</Link> · <Link to="/saved">All saved</Link>
-              <button className="link" onClick={() => setSavedId(null)}>
-                Dismiss
-              </button>
-            </div>
-          )}
-          <EvalGraph positions={positions.length ? Array.from({ length: total + 1 }, (_, i) => positions[i]) : []} moves={labels} ply={ply} onSelect={goGame} />
         </section>
 
         <section className="side">
-          <div className="card accuracy">
-            {([myColor, oppColor] as Color[]).map((c) => (
-              <div key={c}>
-                <div className="muted small">{summary[c].username}</div>
-                <div className="big">{accuracy ? formatAccuracy(accuracy[c]) : '…'}</div>
-                {summary.sourceAccuracy && <div className="muted small">chess.com {formatAccuracy(summary.sourceAccuracy[c])}</div>}
-              </div>
-            ))}
-          </div>
+          <header className="review-head">
+            <h1>{resultHeadline(summary[myColor].username, outcomeOf(summary[myColor].result), summary[oppColor].username)}</h1>
+            <div className="meta muted">
+              <span title={new Date(summary.endTime).toLocaleString()}>{formatWhen(summary.endTime, Date.now())}</span>
+              <span className="time-class">{summary.timeClass}</span>
+              {summary.url && (
+                <a href={summary.url} target="_blank" rel="noreferrer">
+                  View on chess.com
+                </a>
+              )}
+            </div>
+            <OpeningName opening={opening} placeholder="Starting position" />
+          </header>
 
           {progress && (
             <div
               className="progress"
               title={progress.phase === 'refining' ? 'A quick first pass is showing. The full analysis is running and may change a few labels and the accuracy slightly.' : 'Analysis progress'}
             >
-              <div style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
-              <span>{progressText(progress)}</span>
+              <div className="track">
+                <div style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+              </div>
+              {progressText(progress)}
             </div>
           )}
           {error && <p className="error">{error}</p>}
 
           {exploring ? (
-            <div className="card comment exploring">
+            <div className="card verdict">
               <div className="explore-head">
                 <strong>Exploring</strong>
                 <span className="explore-actions">
@@ -346,15 +355,16 @@ export function Review({ id, username }: { id: string; username: string }) {
               </p>
             </div>
           ) : (
-            <div className="card comment">
+            <div className="card verdict">
               {current ? (
                 <>
-                  <span className="label-pill" style={{ background: LABEL_META[current.label].color }}>
-                    <span className="pill-glyph">
+                  <div className="verdict-head">
+                    <span className="glyph" style={{ background: LABEL_META[current.label].color }}>
                       <LabelGlyph label={current.label} />
                     </span>
                     {LABEL_META[current.label].text}
-                  </span>
+                    <span className="eval" title="Evaluation after this move">{evalText(shownEval)}</span>
+                  </div>
                   <p>{moveComment(current)}</p>
                   {bestLine.length > 0 && (
                     <div className="best-line">
@@ -373,51 +383,72 @@ export function Review({ id, username }: { id: string; username: string }) {
                   )}
                 </>
               ) : (
-                <p className="muted">
-                  {ply === 0 ? 'Starting position. Use ← → to step through, or move a piece to explore.' : 'Analyzing this move…'}
-                </p>
+                <>
+                  {ply === 0 && analysis && (
+                    <div className="verdict-head">
+                      {turningPoints === 0 ? 'No turning points' : `${turningPoints} turning point${turningPoints === 1 ? '' : 's'}`}
+                    </div>
+                  )}
+                  <p className="muted">
+                    {ply === 0 ? 'Use ← and → to step through the game, or move a piece to explore.' : 'Analyzing this move…'}
+                  </p>
+                  {ply === 0 && analysis && nextTurn !== null && (
+                    <button className="primary" onClick={() => goTurning(1)}>
+                      Go to the first
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
 
           <EngineLines evaluation={shownEval} status={linesStatus} onPlay={onBoardMove} />
 
-          <div className="card moves">
-            {rows.map((r) => (
-              <div key={`${r.number}-${r.white?.ply ?? r.black?.ply}`} className="move-row">
-                <span className="num muted">{r.number}.</span>
-                {cell(r.white)}
-                {cell(r.black)}
-              </div>
-            ))}
+          <div className="moves-row">
+            <div className="card moves" ref={moveList}>
+              {rows.map((r) => (
+                <div key={`${r.number}-${r.white?.ply ?? r.black?.ply}`} className="move-row">
+                  <span className="num muted">{r.number}.</span>
+                  {cell(r.white)}
+                  {cell(r.black)}
+                </div>
+              ))}
+            </div>
+            {counts && <LabelCounts counts={counts} first={myColor} names={{ white: summary.white.username, black: summary.black.username }} />}
           </div>
 
-          {counts && (
-            <table className="card counts">
-              <thead>
-                <tr>
-                  <th />
-                  <th>{summary[myColor].username}</th>
-                  <th>{summary[oppColor].username}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {LABEL_ORDER.filter((l) => counts[l].white + counts[l].black > 0).map((l) => (
-                  <tr key={l}>
-                    <td style={{ color: LABEL_META[l].color }}>
-                      <span className="count-glyph" style={{ background: LABEL_META[l].color }}>
-                        <LabelGlyph label={l} />
-                      </span>
-                      {LABEL_META[l].text}
-                    </td>
-                    <td className="num">{counts[l][myColor]}</td>
-                    <td className="num">{counts[l][oppColor]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <div className="board-controls">
+            <div className="steps">
+              <button className="step" onClick={() => goGame(0)} title="Start (↑)"><Icon name="first" /></button>
+              <button className="step" onClick={() => step(-1)} title="Back (←)"><Icon name="prev" /></button>
+              <button className="step" onClick={() => step(1)} title="Forward (→)"><Icon name="next" /></button>
+              <button className="step" onClick={() => goGame(total)} title="End (↓)"><Icon name="last" /></button>
+            </div>
+            <div className="turning">
+              <button onClick={() => goTurning(-1)} disabled={previousTurn === null} title="Previous turning point (Shift ←)">
+                Previous turning point
+              </button>
+              <button onClick={() => goTurning(1)} disabled={nextTurn === null} title="Next turning point (Shift →)">
+                Next turning point
+              </button>
+            </div>
+          </div>
         </section>
+      </div>
+
+      <div className="review-below">
+        <EvalGraph positions={positions.length ? Array.from({ length: total + 1 }, (_, i) => positions[i]) : []} moves={labels} ply={here} onSelect={goGame} />
+        <div className="row-buttons">
+          <button onClick={() => setSaving('position')}>Save position</button>
+          {savedId && (
+            <span>
+              Saved. <Link to={`/saved/${savedId}`} className="about-link">Open it</Link>
+              <button className="link" onClick={() => setSavedId(null)}>
+                Dismiss
+              </button>
+            </span>
+          )}
+        </div>
       </div>
       {saving && (
         <SaveDialog

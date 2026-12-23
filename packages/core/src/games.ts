@@ -95,6 +95,8 @@ export type AnalysisState =
       total: number;
       /** `quick`: first pass for the game on screen; `refining`: the full pass after it; `full`: the full pass alone. */
       phase?: 'quick' | 'full' | 'refining';
+      /** The quick pass's accuracy, while the full analysis refines it. */
+      accuracy?: { white: number | null; black: number | null };
     }
   | { state: 'done'; accuracy: { white: number | null; black: number | null } }
   | { state: 'error'; message: string };
@@ -155,6 +157,8 @@ export interface ReviewService {
   importPgn(pgn: string): Promise<{ id: string }>;
   /** Loads a game for review and moves its analysis to the front of the queue. */
   openGame(id: string): Promise<GameView>;
+  /** The same view for a list or preview: never starts or reorders analysis. */
+  peekGame(id: string): Promise<GameView>;
   subscribe(listener: (e: ReviewEvent) => void): () => void;
   /**
    * Streams engine output for any position, ahead of all game analysis. Only one live search

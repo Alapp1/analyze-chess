@@ -5,7 +5,7 @@ import { colorOf, outcomeOf, type GameListItem, type GameSummary } from './games
 import type { Rec } from './saved.ts';
 
 export interface PlayerProfile {
-  /** Display spelling, e.g. "AidenLapp". */
+  /** Display spelling, with the capitals the player chose. */
   username: string;
   name?: string;
   avatar?: string;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { parseGame, type GameListItem, type LabeledMove } from '@app/core';
-import { fenAt, formatWhen, gameRow, labelCounts, lastMoveAt, moveComment, moveRows, progressText, statusText } from '../src/viewmodel.ts';
+import { parseGame, type AnalysisState, type GameAnalysis, type GameListItem, type LabeledMove } from '@app/core';
+import { analysisAfter, fenAt, formatWhen, gameRow, labelCounts, lastMoveAt, moveComment, moveRows, progressText, statusText } from '../src/viewmodel.ts';
 
 const game = parseGame('1. e4 e5 2. Nf3 Nc6 3. Bb5 *');
 
@@ -62,23 +62,24 @@ describe('labelCounts', () => {
   });
 });
 
-describe('gameRow', () => {
-  const item: GameListItem = {
-    summary: {
-      id: 'x',
-      url: 'u',
-      endTime: Date.UTC(2026, 11, 17, 13),
-      timeClass: 'rapid',
-      timeControl: '600',
-      rated: true,
-      white: { username: 'kelly', rating: 721, result: 'checkmated' },
-      black: { username: 'AidenLapp', rating: 1060, result: 'win' },
-      pgn: '',
-      sourceAccuracy: { white: 65.8, black: 77.3 },
-    },
-    analysis: { state: 'done', accuracy: { white: 60, black: 80 } },
-  };
+const listItem: GameListItem = {
+  summary: {
+    id: 'x',
+    url: 'u',
+    endTime: Date.UTC(2026, 11, 17, 13),
+    timeClass: 'rapid',
+    timeControl: '600',
+    rated: true,
+    white: { username: 'kelly', rating: 721, result: 'checkmated' },
+    black: { username: 'AidenLapp', rating: 1060, result: 'win' },
+    pgn: '',
+    sourceAccuracy: { white: 65.8, black: 77.3 },
+  },
+  analysis: { state: 'done', accuracy: { white: 60, black: 80 } },
+};
 
+describe('gameRow', () => {
+  const item = listItem;
   test('is written from my point of view (username is case-insensitive)', () => {
     const r = gameRow(item, 'aidenlapp', Date.UTC(2026, 11, 22));
     expect(r.myColor).toBe('black');
@@ -90,6 +91,25 @@ describe('gameRow', () => {
 
   test('no accuracy until analyzed', () => {
     expect(gameRow({ ...item, analysis: { state: 'none' } }, 'AidenLapp', 0).accuracy).toBeNull();
+  });
+});
+
+describe('analysisAfter', () => {
+  const accuracy = { white: 71, black: 82 };
+  const progress = (phase: 'quick' | 'full' | 'refining', done: number) => ({ type: 'progress', gameId: 'g', phase, index: 0, done, total: 60, moves: [], position: { fen: '', lines: [] } }) as const;
+  const row = (analysis: AnalysisState) => {
+    const r = gameRow({ summary: listItem.summary, analysis }, 'AidenLapp', 0);
+    return [r.accuracy?.me ?? null, r.refining];
+  };
+  test('the quick accuracy stays while the full analysis refines it', () => {
+    let a = analysisAfter({ state: 'none' }, progress('quick', 59));
+    expect(row(a)).toEqual([null, null]);
+    a = analysisAfter(a, { type: 'provisional', gameId: 'g', analysis: { accuracy, positions: Array(60).fill(null) } as unknown as GameAnalysis });
+    expect(row(a)).toEqual([82, 0]);
+    a = analysisAfter(a, progress('refining', 30));
+    expect(row(a)).toEqual([82, 50]);
+    a = analysisAfter(a, { type: 'status', gameId: 'g', status: { state: 'done', accuracy: { white: 70, black: 83 } } });
+    expect(row(a)).toEqual([83, null]);
   });
 });
 

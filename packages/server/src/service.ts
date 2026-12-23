@@ -1,12 +1,10 @@
 import {
-  gameKey,
-  gamePositions,
+  createGameNamer,
+  importedSummary,
+  jobState,
+  reviewEvents,
   isValidUsername,
   sameUser,
-  createChessComNamer,
-  foldOpeningText,
-  chessComOpeningPly,
-  type ChessComNamer,
   type Opening,
   type OpeningBook,
   type OpeningEntry,
@@ -14,7 +12,6 @@ import {
   EMPTY_THEORY,
   parseGame,
   PgnParseError,
-  type AnalysisCache,
   type AnalysisScheduler,
   type AnalysisState,
   type GameAnalysis,
@@ -28,7 +25,7 @@ import {
   type ReviewService,
   type Settings,
 } from '@app/core';
-import type { AppStore } from './db.ts';
+import type { ReviewStore } from './db.ts';
 
 /** How many recent games the home screen lists. */
 export const RECENT_GAMES = 30;
@@ -38,19 +35,23 @@ export class BadRequestError extends Error {}
 
 export interface LocalReviewDeps {
   source: GameSource;
-  scheduler: AnalysisScheduler;
-  cache: AnalysisCache;
-  store: AppStore;
+  /** Missing on the website: visitors' browsers do the analysis, so games come back without any. */
+  scheduler?: AnalysisScheduler;
+  store: ReviewStore;
   openings?: { book: OpeningBook; entries: OpeningEntry[]; theory?: OpeningTheoryData };
+  /** A shared `createGameNamer(openings)`, when many services use the same openings. */
+  nameOpening?: (game: ParsedGame) => Opening | null;
 }
 
 /** ReviewService running in-process on the local server. */
 export class LocalReviewService implements ReviewService {
   private parsed = new Map<string, ParsedGame>();
   private errors = new Map<string, string>();
-  private namer: ChessComNamer | null = null;
+  private gameOpening: (game: ParsedGame) => Opening | null;
 
-  constructor(private deps: LocalReviewDeps) {}
+  constructor(private deps: LocalReviewDeps) {
+    this.gameOpening = deps.nameOpening ?? (deps.openings ? createGameNamer(deps.openings) : () => null);
+  }
 
   async getSettings(): Promise<Settings> {
     return this.deps.store.getSettings();
@@ -81,12 +82,12 @@ export class LocalReviewService implements ReviewService {
   }
 
   private async cachedAnalysis(game: ParsedGame): Promise<GameAnalysis | null> {
-    return this.deps.scheduler.cachedGame(game);
+    return this.deps.scheduler?.cachedGame(game) ?? null;
   }
 
   private async stateOf(id: string, game: ParsedGame): Promise<AnalysisState> {
-    const job = this.deps.scheduler.status(id);
-    if (job) return { state: job.state, done: job.done, total: job.total, phase: job.phase };
+    const job = this.deps.scheduler && jobState(this.deps.scheduler, id);
+    if (job) return job;
     const error = this.errors.get(id);
     if (error) return { state: 'error', message: error };
     const cached = await this.cachedAnalysis(game);
@@ -95,7 +96,7 @@ export class LocalReviewService implements ReviewService {
 
   private enqueue(id: string, game: ParsedGame, priority: 'open' | 'background'): void {
     this.errors.delete(id);
-    this.deps.scheduler.enqueue(id, game, priority).catch((err: unknown) => {
+    this.deps.scheduler?.enqueue(id, game, priority).catch((err: unknown) => {
       this.errors.set(id, err instanceof Error ? err.message : String(err));
     });
   }
@@ -155,45 +156,30 @@ export class LocalReviewService implements ReviewService {
     return items;
   }
 
-  async openGame(id: string): Promise<GameView> {
+  openGame(id: string): Promise<GameView> {
+    return this.view(id, true);
+  }
+
+  peekGame(id: string): Promise<GameView> {
+    return this.view(id, false);
+  }
+
+  private async view(id: string, analyze: boolean): Promise<GameView> {
     const summary = this.deps.store.getGame(id);
     if (!summary) throw new NotFoundError(`unknown game ${id}`);
     const game = this.parse(summary);
     const finished = await this.cachedAnalysis(game);
-    if (!finished) this.enqueue(id, game, 'open');
-    const analysis = finished ?? this.deps.scheduler.provisional(id);
+    if (!finished && analyze) this.enqueue(id, game, 'open');
+    const analysis = finished ?? this.deps.scheduler?.provisional(id) ?? null;
     return {
       summary,
       game,
       analysis,
-      partial: finished ? [] : this.deps.scheduler.partial(id),
-      partialPositions: finished ? [] : this.deps.scheduler.partialPositions(id),
+      partial: finished ? [] : (this.deps.scheduler?.partial(id) ?? []),
+      partialPositions: finished ? [] : (this.deps.scheduler?.partialPositions(id) ?? []),
       status: await this.stateOf(id, game),
       opening: this.gameOpening(game),
     };
-  }
-
-  /**
-   * The game's opening: chess.com's own name when the PGN carries one (with the ply it describes),
-   * else the most specific Lichess name it reached.
-   */
-  private gameOpening(game: ParsedGame): Opening | null {
-    const openings = this.deps.openings;
-    if (!openings) return null;
-    const fens = gamePositions(game);
-    let lichessPly = -1;
-    for (let i = fens.length - 1; i >= 0 && lichessPly < 0; i--) if (openings.book.opening(fens[i]!)) lichessPly = i;
-    const lichess = lichessPly >= 0 ? { ...openings.book.opening(fens[lichessPly]!)!, ply: lichessPly } : null;
-    if (openings.theory && game.headers.ECOUrl) {
-      this.namer ??= createChessComNamer(openings.theory.lines.map((l) => l[1]));
-      const named = this.namer(game.headers.ECOUrl, game.headers.ECO ?? lichess?.eco ?? '');
-      if (named) {
-        // Without moves in the name, its depth is only known when it's the same name Lichess gives.
-        const ply = chessComOpeningPly(named, game.moves.map((m) => m.san)) ?? (lichess && foldOpeningText(lichess.name) === foldOpeningText(named.name) ? lichess.ply : undefined);
-        return { eco: named.eco, name: named.name, ...(ply !== undefined && { ply }) };
-      }
-    }
-    return lichess;
   }
 
   async importPgn(pgn: string): Promise<{ id: string }> {
@@ -220,49 +206,11 @@ export class LocalReviewService implements ReviewService {
   }
 
   liveEval(fen: string, listener: LiveListener): () => void {
+    if (!this.deps.scheduler) throw new BadRequestError('no engine here');
     return this.deps.scheduler.liveEval(fen, listener);
   }
 
   subscribe(listener: (e: ReviewEvent) => void): () => void {
-    return this.deps.scheduler.subscribe((e) => {
-      switch (e.type) {
-        case 'queued':
-          return listener({ type: 'status', gameId: e.gameId, status: { state: 'queued', done: 0, total: 0 } });
-        case 'progress':
-          return listener({ type: 'progress', gameId: e.gameId, phase: e.phase, index: e.index, done: e.done, total: e.total, moves: e.moves, position: e.position });
-        case 'provisional':
-          return listener({ type: 'provisional', gameId: e.gameId, analysis: e.analysis });
-        case 'done':
-          listener({ type: 'done', gameId: e.gameId, analysis: e.analysis });
-          return listener({ type: 'status', gameId: e.gameId, status: { state: 'done', accuracy: e.analysis.accuracy } });
-        case 'error':
-          return listener({ type: 'status', gameId: e.gameId, status: { state: 'error', message: e.message } });
-      }
-    });
+    return this.deps.scheduler?.subscribe((e) => reviewEvents(e).forEach(listener)) ?? (() => {});
   }
-}
-
-const RESULT_CODES: Record<string, [string, string]> = {
-  '1-0': ['win', 'lose'],
-  '0-1': ['lose', 'win'],
-  '1/2-1/2': ['agreed', 'agreed'],
-};
-
-/** A GameSummary for a pasted/uploaded PGN. The id is derived from the moves, so re-importing is idempotent. */
-export function importedSummary(game: ParsedGame, pgn: string, now: number): GameSummary {
-  const h = game.headers;
-  const [wr, br] = RESULT_CODES[h.Result ?? ''] ?? ['unknown', 'unknown'];
-  const date = (h.UTCDate ?? h.Date ?? '').replace(/\./g, '-');
-  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(`${date}T${h.UTCTime ?? '12:00:00'}Z`) : NaN;
-  return {
-    id: `pgn-${gameKey(game)}`,
-    url: '',
-    endTime: Number.isFinite(parsedDate) ? parsedDate : now,
-    timeClass: 'imported',
-    timeControl: h.TimeControl ?? '-',
-    rated: false,
-    white: { username: h.White && h.White !== '?' ? h.White : 'White', rating: Number(h.WhiteElo) || 0, result: wr },
-    black: { username: h.Black && h.Black !== '?' ? h.Black : 'Black', rating: Number(h.BlackElo) || 0, result: br },
-    pgn,
-  };
 }

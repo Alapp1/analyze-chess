@@ -21,7 +21,7 @@ export function FollowButton({ username, small }: { username: string; small?: bo
   };
   return (
     <button className={`follow ${on ? 'on' : ''} ${small ? 'small' : ''}`} onClick={toggle} disabled={busy} title={error ?? undefined}>
-      {on ? 'Following' : 'Follow'}
+      {on ? 'Unfollow' : 'Follow'}
     </button>
   );
 }

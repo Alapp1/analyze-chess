@@ -1,6 +1,6 @@
 # Credits
 
-Copyright (C) 2026 the chess-analyze contributors.
+Copyright (C) 2026 the Postgambit contributors.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY. See [LICENSE](LICENSE) for the full text.
 
@@ -10,7 +10,8 @@ This project is not affiliated with, endorsed by, or sponsored by Chess.com. "Ch
 
 | Project | Use | License |
 |---|---|---|
-| [Stockfish](https://stockfishchess.org/) ([source](https://github.com/official-stockfish/Stockfish)) | Chess engine. Not bundled: run as a separate program over UCI. | GPL-3.0 |
+| [Stockfish](https://stockfishchess.org/) ([source](https://github.com/official-stockfish/Stockfish)) | Chess engine. The local app runs your own copy as a separate program over UCI. | GPL-3.0 |
+| [Stockfish.js](https://github.com/nmrugg/stockfish.js) ([source of this version](https://github.com/nmrugg/stockfish.js/tree/v19.0.1)) | Stockfish 19 Lite for the browser, used by the website. Bundled unmodified in `packages/web/public/engine`, from npm `stockfish` 19.0.1. Copyright Chess.com, LLC and the Stockfish authors. | GPL-3.0 |
 | [chessground](https://github.com/lichess-org/chessground) | Board UI | GPL-3.0-or-later |
 | [chessops](https://github.com/niklasf/chessops) | Chess rules, FEN, SAN, PGN | GPL-3.0-or-later |
 | [React](https://react.dev/) | UI framework | MIT |
