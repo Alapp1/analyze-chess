@@ -99,7 +99,7 @@ export function useFinishedGames(items: GameListItem[]): Record<string, GameView
     return () => {
       live = false;
     };
-    // `key` stands for `ready`; `views` is only read to skip what's already loaded.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `ready`; `views` is only read to skip what's already loaded
   }, [service, key]);
   return views;
 }

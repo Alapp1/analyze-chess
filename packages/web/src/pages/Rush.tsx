@@ -102,8 +102,9 @@ export function Rush() {
   }
 
   // Clock.
+  const ticking = !!run && !run.over && run.mode !== 'survival';
   useEffect(() => {
-    if (!run || run.over || run.mode === 'survival') return;
+    if (!ticking) return;
     const id = setInterval(() => {
       const t = Date.now();
       setNow(t);
@@ -114,7 +115,7 @@ export function Rush() {
       }
     }, 200);
     return () => clearInterval(id);
-  }, [run?.startedAt, run?.over, finish]);
+  }, [ticking, finish]);
 
   const onFinish = useCallback(
     (solved: boolean) => {

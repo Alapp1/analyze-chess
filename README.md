@@ -1,16 +1,21 @@
 # Postgambit
 
-A local chess app: reviews of your chess.com games and endless puzzles, powered by Stockfish on your own machine. Not affiliated with, endorsed by, or sponsored by Chess.com.
+[![CI](https://github.com/Alapp1/analyze-chess/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Alapp1/analyze-chess/actions/workflows/ci.yml)
 
-- **Game review:** your recent chess.com games, analyzed in the background. Each move gets a label (Brilliant, Great, Best … Blunder), and the review has accuracy, an eval bar and graph, the engine's top lines, and opening names.
+Reviews of your chess.com games and endless puzzles, powered by Stockfish. Free, no ads, open source.
+
+**Use it at [postgambit.fly.dev](https://postgambit.fly.dev)**, with or without an account, or [run it on your own computer](#run-it-yourself) for deeper analysis with your own Stockfish. Not affiliated with, endorsed by, or sponsored by Chess.com.
+
+- **Game review:** your recent chess.com games, analyzed by Stockfish. Each move gets a label (Brilliant, Great, Best … Blunder), and the review has accuracy, an eval bar and graph, the engine's top lines, and opening names.
 - **Players:** look up any chess.com player and review their games, follow players (a feed of their latest games), and see your record against recent opponents.
 - **Explore:** a free board with live engine analysis. Play out any line and save it.
-- **Puzzles:** 6 million Lichess puzzles with a Glicko-2 rating, plus Climb, a scored run against the clock or without one.
+- **Puzzles:** Lichess puzzles (500,000 on the website, 6 million when you run it yourself) with a Glicko-2 rating, plus Climb, a scored run against the clock or without one.
 - **Saved:** positions and lines from your games or Explore, with notes.
 - **Accounts (optional):** sign in with email and password, Google or a passkey (with optional two-factor) to sync puzzles, saved lines, follows and settings across devices. Or use it as a guest; in the local app your data stays on your computer.
-- **Website:** the same app hosted for anyone, with Stockfish running in each visitor's browser.
 
-## Setup
+## Run it yourself
+
+The website runs a small Stockfish in your browser. The local app uses the full one on your computer, searches deeper, and analyzes your newest games in the background.
 
 Requires [Bun](https://bun.sh), [Stockfish](https://stockfishchess.org) and `zstd`.
 
@@ -57,11 +62,14 @@ On first run, choose "Continue without an account" and enter your chess.com user
 | `bun test` | Unit tests (no Stockfish needed) |
 | `bun run test:engine` | Tests against real Stockfish |
 | `bun run typecheck` | Type-check every package |
+| `bun run lint` | Lint with oxlint |
 | `bun analyze game.pgn` | Analyze a PGN in the terminal |
 | `bun run web-puzzles` | Make the website's smaller puzzle set from the full one |
 | `bun run sync` | The website, with accounts and sync (http://localhost:4400; run `bun run build` first). Emails print to the terminal unless `RESEND_API_KEY` is set |
 | `bun run build-book` | Rebuild the opening data |
 | `bun run calibrate-accuracy` | Fit the accuracy formula to chess.com's numbers |
+
+Every pull request runs the linter, type check, unit tests and build (`.github/workflows/ci.yml`). The Stockfish tests only run locally, since results depend on the Stockfish version.
 
 Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync, see `DEPLOY.md`). `scope.md` describes the goals and `PLAN.md` the design.
 
