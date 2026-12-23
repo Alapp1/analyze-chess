@@ -1,5 +1,5 @@
 import { colorOf, outcomeOf, parseGame, splitOpeningName, type Feed, type GameListItem, type GameView, type ParsedGame, type PlayerProfile } from '@app/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ColorTag } from '../components/ColorTag.tsx';
 import { EvalGraph } from '../components/EvalGraph.tsx';
 import { MiniBoard } from '../components/MiniBoard.tsx';
@@ -7,6 +7,7 @@ import { Nav } from '../components/Nav.tsx';
 import { Refining } from '../components/Refining.tsx';
 import { WEBSITE } from '../mode.ts';
 import { useAnalysisUpdates, useFinishedGames } from '../hooks.ts';
+import { useOnReturn } from '../returns.ts';
 import { Link, navigate } from '../router.tsx';
 import { usePlayersService, useService } from '../service.ts';
 import {
@@ -92,8 +93,11 @@ export function Home({ username }: { username: string }) {
   const [me, setMe] = useState<PlayerProfile | null>(null);
   const [gamesError, setGamesError] = useState<string | null>(null);
 
-  useEffect(() => {
-    service.recentGames().then(setGames, (e: unknown) => setGamesError(e instanceof Error ? e.message : String(e)));
+  const load = useCallback(() => {
+    service.recentGames().then((items) => {
+      setGames(items);
+      setGamesError(null);
+    }, (e: unknown) => setGamesError(e instanceof Error ? e.message : String(e)));
     players.followedNames().then((names) => {
       setFollowed(names);
       if (names.length)
@@ -104,6 +108,8 @@ export function Home({ username }: { username: string }) {
     }, () => {});
     players.profile(username).then(setMe, () => {});
   }, [service, players, username]);
+  useEffect(load, [load]);
+  useOnReturn(load);
 
   useAnalysisUpdates(setGames);
   useAnalysisUpdates(setFeedItems);

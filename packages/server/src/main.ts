@@ -7,7 +7,7 @@ import { startServer } from './api.ts';
 import { loadOpenings } from './book.ts';
 import { SqliteAnalysisCache } from './cache/sqlite.ts';
 import { ChessComSource } from './chesscom.ts';
-import { APP_DB_PATH, DATA_DIR, migrateLegacyDb, SYNC_URL } from './config.ts';
+import { APP_DB_PATH, DATA_DIR, SYNC_URL } from './config.ts';
 import { AppStore, HttpCache, openDb } from './db.ts';
 import { StockfishEngine } from './engine/stockfish.ts';
 import { LichessExplorer } from './explorer.ts';
@@ -28,7 +28,6 @@ const { values } = parseArgs({
 });
 
 mkdirSync(DATA_DIR, { recursive: true });
-migrateLegacyDb();
 const db = openDb(APP_DB_PATH);
 const cache = new SqliteAnalysisCache(db);
 const profilesDir = join(DATA_DIR, 'profiles');

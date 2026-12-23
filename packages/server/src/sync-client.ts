@@ -2,12 +2,14 @@
 //
 // A round: send up to 500 outbox changes with the last cursor, apply what comes back (same
 // conflict rule as the server), clear the sent outbox entries, and repeat while either side has
-// more. Runs shortly after local changes, every few minutes, and on demand.
+// more. Runs shortly after local changes, and whenever the app is opened or returned to
+// (the web app asks). The slow timer only retries what couldn't be sent: a frequent one would keep the
+// server from ever resting.
 import { SYNC_LIMITS, type SyncResponse, type SyncStatus } from '@app/core';
 import type { AppStore } from './db.ts';
 
 export const SYNC_DEBOUNCE_MS = 2000;
-export const SYNC_INTERVAL_MS = 5 * 60 * 1000;
+export const SYNC_INTERVAL_MS = 30 * 60 * 1000;
 
 export class SyncAuthError extends Error {}
 

@@ -21,7 +21,7 @@ import {
 import { parseArgs } from 'node:util';
 import { loadOpenings } from '../src/book.ts';
 import { SqliteAnalysisCache } from '../src/cache/sqlite.ts';
-import { APP_DB_PATH, migrateLegacyDb } from '../src/config.ts';
+import { APP_DB_PATH } from '../src/config.ts';
 import { openDb } from '../src/db.ts';
 import { StockfishEngine } from '../src/engine/stockfish.ts';
 
@@ -30,8 +30,6 @@ const { values } = parseArgs({
   options: { analyze: { type: 'string', default: '0' }, nodes: { type: 'string', default: '4e6' } },
 });
 const settings = { nodes: Math.round(Number(values.nodes)), multiPv: 3 };
-
-migrateLegacyDb();
 const db = openDb(APP_DB_PATH);
 const cache = new SqliteAnalysisCache(db);
 const { book } = await loadOpenings();

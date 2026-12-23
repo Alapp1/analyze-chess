@@ -38,7 +38,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
       },
       {
         term: 'Account content',
-        text: 'The same settings, results, saved items and followed players listed above, stored with your account so that they are available on each device you use.',
+        text: 'The same settings, results, saved items and followed players listed above, together with your completed game analyses, the games you import and any unfinished Climb run. They are stored with your account so that they are available on each device you use.',
       },
       {
         term: 'Session information',
@@ -53,7 +53,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     title: 'Information Stored on Your Device',
     paragraphs: [
-      'On the website, games are analyzed in your browser. Completed analyses, games you import, your theme preference and any unfinished Climb run are kept in your browser’s storage and are not sent to us. You can delete them by clearing the site’s data in your browser.',
+      'On the website, games are analyzed in your browser. Completed analyses, games you import, your theme preference and any unfinished Climb run are kept in your browser’s storage. If you are not signed in, they are not sent to us. When you sign in, analyses already in the browser are added to your account, as are the imported games you open. You can delete the copies in your browser by clearing the site’s data in your browser.',
       'When you use the local application without an account, all of your data remains on your computer, in the application’s data folder. Deleting that folder deletes the data.',
     ],
   },
@@ -90,7 +90,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     title: 'Data Retention',
     paragraphs: [
-      'Data from use without an account is deleted after 90 days without a visit, or moved into your account if you create one and choose to transfer it. Account data is kept for as long as the account exists.',
+      'Data from use without an account is deleted after 90 days without a visit, or moved into your account if you create one and choose to transfer it. Account data is kept for as long as the account exists, except that the oldest game analyses are removed when an account reaches its storage limit.',
       'When you delete a saved item or unfollow a player, a record marked as deleted is kept so that your other devices can apply the change. Backups are kept for approximately one week, and deleted data is removed from them within two weeks.',
       'Public games and profiles from Chess.com, and opening statistics from Lichess, are cached on our server for the use of all visitors.',
     ],

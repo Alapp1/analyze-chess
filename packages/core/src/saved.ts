@@ -84,26 +84,6 @@ export function sameContent(a: Pick<SavedItem, 'startFen' | 'moves'>, b: Pick<Sa
   return epdKey(a.startFen) === epdKey(b.startFen) && a.moves.join(' ') === b.moves.join(' ');
 }
 
-/**
- * Merges two copies of a record collection (e.g. this device and the server). Union by id; for an
- * id in both, the later `updatedAt` wins. Ties prefer a deletion, then the lexically larger JSON,
- * so every device resolves conflicts the same way.
- */
-export function mergeRecords<T extends Rec>(a: T[], b: T[]): T[] {
-  const byId = new Map<string, T>();
-  for (const r of [...a, ...b]) {
-    const cur = byId.get(r.id);
-    byId.set(r.id, cur ? newer(cur, r) : r);
-  }
-  return [...byId.values()];
-}
-
-function newer<T extends Rec>(x: T, y: T): T {
-  if (x.updatedAt !== y.updatedAt) return x.updatedAt > y.updatedAt ? x : y;
-  if (!!x.deletedAt !== !!y.deletedAt) return x.deletedAt ? x : y;
-  return JSON.stringify(x) >= JSON.stringify(y) ? x : y;
-}
-
 /** Records that aren't deleted, most recently updated first. */
 export function liveRecords<T extends Rec>(records: T[]): T[] {
   return records.filter((r) => !r.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt);

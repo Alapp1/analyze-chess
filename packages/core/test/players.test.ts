@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { GameSummary } from '../src/games.ts';
 import { followId, followRecord, headToHeadGames, isValidUsername, mergeFeed, opponentStats, unfollowRecord } from '../src/players.ts';
-import { mergeRecords } from '../src/saved.ts';
 
 let n = 0;
 function game(white: string, black: string, end: number, result: 'white' | 'black' | 'draw', timeClass = 'blitz'): GameSummary {
@@ -86,13 +85,5 @@ describe('follow records', () => {
     expect(back.deletedAt).toBeUndefined();
     expect(back.updatedAt).toBe(102);
     expect(back.createdAt).toBe(100);
-  });
-
-  test('merging two devices: the later change wins', () => {
-    const followed = followRecord(null, 'Hikaru', 100)!;
-    const unfollowedOnPhone = unfollowRecord(followed, 200)!;
-    expect(mergeRecords([followed], [unfollowedOnPhone])[0]!.deletedAt).toBe(200);
-    const refollowedOnMac = followRecord(unfollowedOnPhone, 'Hikaru', 300)!;
-    expect(mergeRecords([unfollowedOnPhone], [refollowedOnMac])[0]!.deletedAt).toBeUndefined();
   });
 });

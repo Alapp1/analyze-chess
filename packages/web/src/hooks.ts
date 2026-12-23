@@ -1,5 +1,6 @@
 import { createOpeningBook, createOpeningTheory, deepOpeningAt, type ExplorerResult, type GameListItem, type GameView, type Opening, type OpeningBook, type OpeningEntry, type OpeningTheory, type PositionEval, type ReviewService } from '@app/core';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useOnReturn } from './returns.ts';
 import { useExplorerService, usePlayersService, useService } from './service.ts';
 import { analysisAfter, shownAccuracy } from './viewmodel.ts';
 
@@ -120,6 +121,10 @@ export function useFollowed(): {
 } {
   const players = usePlayersService();
   const [names, setNames] = useState<string[] | null>(followedCache);
+  useOnReturn(() => {
+    // One of them asks for all.
+    if (followedListeners.values().next().value === setNames) players.followedNames().then(setFollowed, () => {});
+  });
   useEffect(() => {
     // The first one on a page asks; the rest share its answer.
     if (followedListeners.size === 0) players.followedNames().then(setFollowed, () => {});

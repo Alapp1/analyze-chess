@@ -2,7 +2,7 @@
 export const APP_NAME = 'postgambit';
 export const APP_TITLE = 'Postgambit';
 /** Public source code, linked from the About screen as the GPL requires. */
-export const SOURCE_URL = 'https://github.com/Alapp1/analyze-chess';
+export const SOURCE_URL = 'https://github.com/Alapp1/postgambit';
 
 /** The app's tabs, also shown by the account pages' header. Section ids stay when a label changes. */
 export const APP_TABS = [
