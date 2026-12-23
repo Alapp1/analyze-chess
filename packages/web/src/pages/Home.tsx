@@ -164,6 +164,12 @@ export function Home({ username }: { username: string }) {
         </table>
       )}
 
+      <footer className="home-footer">
+        <Link to="/about" className="muted small about-link">
+          About
+        </Link>
+      </footer>
+
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </main>
   );

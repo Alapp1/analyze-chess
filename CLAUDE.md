@@ -21,5 +21,6 @@ Never run git or gh commands that change state. The user does all commits, stagi
   - `bun run dev`: server plus Vite with hot reload at http://localhost:5173
   - `bun analyze <file.pgn> [--nodes 4e6] [--json]`: analyze a game
   - `bun run import-puzzles`: download and import the Lichess puzzle database into `.data/puzzles.db`
+  - `bun run calibrate-accuracy [--analyze N]`: compare our accuracy with chess.com's on your games and search for the best-fitting formula settings
   - `bun run build-book`: regenerate `packages/server/data/openings.json` (opening names and book positions) from the Lichess openings
 - Bump `ANALYSIS_VERSION` in `core/src/analyze.ts` whenever labeling or accuracy logic changes, so cached game results are recomputed.

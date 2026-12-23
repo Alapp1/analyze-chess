@@ -5,7 +5,7 @@ import type { AnalysisCache, Engine, EngineSettings, PositionEval, Terminal } fr
 import { positionExpectedPoints } from './winprob.ts';
 
 /** Bump when labeling or accuracy logic changes, so cached game results are recomputed. */
-export const ANALYSIS_VERSION = 1;
+export const ANALYSIS_VERSION = 2;
 
 export interface GameAnalysis {
   version: number;
@@ -114,7 +114,7 @@ export function finishAnalysis(
   const acc = gameAccuracy(
     whiteWin,
     game.moves.map((m) => m.color),
-    moves.map((m) => !m.forced && m.label !== 'book'),
+    moves.map((m) => !m.forced), // book moves count, as on chess.com (calibrated)
   );
   return {
     version: ANALYSIS_VERSION,

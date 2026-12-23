@@ -12,6 +12,7 @@ import { Link } from '../router.tsx';
 import { useSavedService, useService } from '../service.ts';
 import {
   applyBoardMove,
+  bestLineBefore,
   betterMoveArrow,
   defaultSavedName,
   fenAt,
@@ -197,6 +198,9 @@ export function Review({ id, username }: { id: string; username: string }) {
   const openingFens = [game.startFen, ...game.moves.slice(0, basePly).map((m) => m.fenAfter), ...(exploring ? exploration!.line.slice(0, exploration!.cursor).map((m) => m.fenAfter) : [])];
   const opening = openingBook ? openingAt(openingBook, openingFens) : null;
 
+  // The engine's line behind the green arrow: what should have been played instead.
+  const bestLine = !exploring && betterMoveArrow(current) ? bestLineBefore(game, positions, ply) : [];
+
   const title = gameTitle(summary[oppColor].username, summary.endTime, Date.now());
   async function saveItem(name: string, note: string) {
     const isLine = saving === 'line' && exploration;
@@ -335,6 +339,21 @@ export function Review({ id, username }: { id: string; username: string }) {
                     {LABEL_META[current.label].text}
                   </span>
                   <p>{moveComment(current)}</p>
+                  {bestLine.length > 0 && (
+                    <div className="best-line">
+                      <span className="muted small">Best line</span>
+                      <span className="best-line-moves">{lineText(bestLine, 8)}</span>
+                      <button
+                        onClick={() => {
+                          setPly(ply - 1);
+                          setExploration({ basePly: ply - 1, line: bestLine, cursor: 1 });
+                        }}
+                        title="Play through the best line on the board"
+                      >
+                        Explore
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <p className="muted">

@@ -15,7 +15,8 @@
     "build": "cd packages/web && bunx --bun vite build",
     "app": "bun packages/server/src/main.ts",
     "dev": "bun scripts/dev.ts",
-    "import-puzzles": "bun packages/server/scripts/import-puzzles.ts"
+    "import-puzzles": "bun packages/server/scripts/import-puzzles.ts",
+    "calibrate-accuracy": "bun packages/server/scripts/calibrate-accuracy.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

@@ -24,9 +24,6 @@ export function Nav({ active, children }: { active?: Section; children?: ReactNo
       </nav>
       <span className="spacer" />
       {children}
-      <Link to="/about" className="button">
-        About
-      </Link>
       <Link to="/settings" className="button">
         Settings
       </Link>

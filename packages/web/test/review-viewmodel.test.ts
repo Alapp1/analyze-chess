@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { parseGame, type LabeledMove, type PositionEval } from '@app/core';
 import {
   applyBoardMove,
+  bestLineBefore,
   betterMoveArrow,
   engineLines,
   evalText,
@@ -138,5 +139,26 @@ describe('formatMonth', () => {
     expect(formatMonth('2026-12')).toMatch(/2026/);
     expect(formatMonth('2026-12')).not.toBe('2026-12');
     expect(formatMonth('garbage')).toBe('garbage');
+  });
+});
+
+describe('bestLineBefore', () => {
+  const game = parseGame('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 *');
+  const positions: (PositionEval | undefined)[] = [];
+  // Before 3... Nf6 (ply 6), the engine wanted 3... g6 4. Qf3 Nf6.
+  positions[5] = { fen: game.moves[4]!.fenAfter, lines: [{ moves: ['g7g6', 'h5f3', 'g8f6'], score: { cp: 0 }, depth: 20 }] };
+
+  test('plays out the engine line from the position before the move', () => {
+    expect(bestLineBefore(game, positions, 6).map((m) => m.san)).toEqual(['g6', 'Qf3', 'Nf6']);
+  });
+  test('empty without an evaluation, or at the start', () => {
+    expect(bestLineBefore(game, positions, 3)).toEqual([]);
+    expect(bestLineBefore(game, positions, 0)).toEqual([]);
+  });
+  test('stops at max moves and at an illegal move', () => {
+    expect(bestLineBefore(game, positions, 6, 2).length).toBe(2);
+    const bad = [...positions];
+    bad[5] = { ...positions[5]!, lines: [{ moves: ['g7g6', 'e1e8'], score: { cp: 0 }, depth: 1 }] };
+    expect(bestLineBefore(game, bad, 6).map((m) => m.san)).toEqual(['g6']);
   });
 });

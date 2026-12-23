@@ -106,7 +106,9 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (solved: boolean) => 
 
   // The solver is the side NOT to move in the puzzle's starting FEN (the opponent moves first).
   const player: Color = puzzle ? (turnOf(puzzle.fen) === 'white' ? 'black' : 'white') : 'white';
-  return { state, feedback, showSolution, showingSolution, onMove, fen, lastMove, player } satisfies PuzzleController & Record<string, unknown>;
+  /** From-square of the move the player needs next (for a hint), while it's their turn. */
+  const hintSquare = state && feedback === 'your-move' ? (state.puzzle.moves[state.next]?.slice(0, 2) ?? null) : null;
+  return { state, feedback, showSolution, showingSolution, onMove, fen, lastMove, player, hintSquare } satisfies PuzzleController & Record<string, unknown>;
 }
 
 export function PuzzleBoard({

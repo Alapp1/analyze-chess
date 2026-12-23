@@ -19,6 +19,9 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
   const [delta, setDelta] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [finished, setFinished] = useState<boolean | null>(null);
+  const [hintShown, setHintShown] = useState(false);
+  /** Practice replay of a finished puzzle: never rated. */
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     service.puzzleStatus().then((s) => setCount(s.count), (e: unknown) => setError(String(e)));
@@ -31,6 +34,8 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
       setError(null);
       setFinished(null);
       setDelta(null);
+      setHintShown(false);
+      setRetrying(false);
       try {
         setPuzzle(reviewId ? await service.getPuzzle(reviewId) : await service.nextPuzzle({ rating, theme: theme || undefined, mode: 'normal' }));
       } catch (err) {
@@ -48,14 +53,15 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
   const onFinish = useCallback(
     (solved: boolean) => {
       setFinished(solved);
-      if (reviewId || !puzzle) return;
+      if (reviewId || retrying || !puzzle) return;
       const before = profile?.rating ?? 1500;
-      service.recordAttempt({ puzzleId: puzzle.id, mode: 'normal', solved }).then((p) => {
+      // Using a hint counts as a miss, so hints can't inflate the rating.
+      service.recordAttempt({ puzzleId: puzzle.id, mode: 'normal', solved: solved && !hintShown }).then((p) => {
         setProfile(p);
         setDelta(ratingDelta(before, p.rating));
       }, (e: unknown) => setError(String(e)));
     },
-    [service, puzzle, profile, reviewId],
+    [service, puzzle, profile, reviewId, retrying, hintShown],
   );
 
   const controller = usePuzzle(puzzle, onFinish);
@@ -80,7 +86,7 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
       <Nav active="puzzles" />
       <div className="puzzle-grid">
         <section className="board-col">
-          <PuzzleBoard controller={controller} />
+          <PuzzleBoard controller={controller} arrows={hintShown && controller.hintSquare ? [{ from: controller.hintSquare, brush: 'green' }] : []} />
         </section>
 
         <section className="side">
@@ -108,9 +114,28 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
 
           <div className={`card prompt feedback-${controller.feedback}`}>
             <p>{puzzlePrompt(controller.feedback, controller.player)}</p>
+            {retrying && <div className="muted small">Practice replay (unrated)</div>}
+            {finished === true && hintShown && !retrying && !reviewId && <div className="muted small">Solved with a hint: counted as a miss for your rating.</div>}
+            {!done && controller.feedback === 'your-move' && !hintShown && (
+              <div className="actions">
+                <button onClick={() => setHintShown(true)} title={reviewId || retrying ? 'Show which piece to move' : 'Show which piece to move. Counts as a miss for your rating.'}>
+                  Hint
+                </button>
+              </div>
+            )}
             {done && (
               <div className="actions">
                 {!finished && !controller.showingSolution && <button onClick={controller.showSolution}>Show solution</button>}
+                <button
+                  onClick={() => {
+                    setRetrying(true);
+                    setFinished(null);
+                    setHintShown(false);
+                    setPuzzle((p) => (p ? { ...p } : p)); // new object identity restarts the board
+                  }}
+                >
+                  Retry
+                </button>
                 {!reviewId && (
                   <button className="primary" onClick={() => void next(profile?.rating ?? 1500)}>
                     Next puzzle

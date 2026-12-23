@@ -316,3 +316,15 @@ input.search { width: 220px; }
 .credits td:first-child { white-space: nowrap; width: 1%; padding-right: 16px; }
 .credits .license { text-align: right; color: var(--muted); font-size: 13px; }
 .about-link { align-self: center; }
+.home-footer { text-align: center; padding: 24px 0 8px; }
+
+/* Promotion picker */
+.promotion-overlay { position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; }
+.promotion-picker { display: flex; gap: 8px; padding: 10px; border-radius: 10px; background: #f0eeea; width: auto !important; height: auto !important; }
+.promotion-choice { width: 72px; height: 72px; padding: 0; background: #e6e2da; border: none; border-radius: 8px; position: relative; }
+.promotion-choice:hover { background: #cfe3b5 !important; }
+.promotion-choice piece { position: absolute; inset: 4px; width: auto; height: auto; background-size: contain; background-repeat: no-repeat; background-position: center; }
+
+.best-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #3a3734; }
+.best-line-moves { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.best-line button { padding: 3px 10px; font-size: 13px; }

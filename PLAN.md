@@ -88,6 +88,8 @@ The scope doesn't specify a formula. Chess.com's CAPS is proprietary, so start w
 - Per move: `acc = 103.1668 · exp(−0.04354 · (win%Before − win%After)) − 3.1669`, clamped to `[0, 100]`.
 - Per game: the mean of a volatility-weighted mean and a harmonic mean of per-move accuracies.
 
+**Calibrated (2026-12-23).** `bun run calibrate-accuracy [--analyze N]` grid-searches k, a per-move bonus, the aggregation (lichess / weighted / mean) and whether book moves count. It tunes on half the games and checks on the other half. On 34 games (68 player results) with chess.com accuracy, the winner is `k = 0.04`, bonus 0, volatility-weighted mean only, book moves counted: mean absolute error vs chess.com 5.9, against 8.1 for the Lichess settings, and bias +0.7 against −4.5. The held-out half alone doesn't separate them (6.6 vs 6.1), so re-run as more games come in. This is now `DEFAULT_ACCURACY` (`CALIBRATED_ACCURACY`). `LICHESS_ACCURACY` is kept for reference and tests. Forced moves still don't count.
+
 ### 1.5 Server pieces for Phase 1
 
 - `server/engine/stockfish.ts`: spawns `stockfish` and speaks UCI (`uci`, `isready`, `setoption MultiPV/Threads/Hash` (Threads = cores − 1 for the app, 1 for reproducible tests), `position fen`, `go nodes N`). Parses `info ... multipv k score cp|mate ... pv ...` and resolves on `bestmove`. Uses one long-lived process with a serial job queue.
@@ -238,4 +240,4 @@ As built:
 ## Open questions
 
 1. **Golden corpus:** are you willing to hand-transcribe chess.com labels for ~10–20 games? Without that, the first "Done when" criterion can't be measured.
-2. **Accuracy formula:** is Lichess's formula acceptable as a stand-in for CAPS?
+2. ~~**Accuracy formula:** is Lichess's formula acceptable as a stand-in for CAPS?~~ Resolved: calibrated against chess.com (§1.4).

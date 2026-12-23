@@ -324,3 +324,24 @@ export function defaultSavedName(kind: 'position' | 'line', line: PlayedMove[], 
 export function gameTitle(opponent: string, endTime: number, now: number): string {
   return `vs ${opponent} · ${formatWhen(endTime, now)}`;
 }
+
+/**
+ * The engine's best line from the position before move `ply` (what should have been played
+ * instead), as played moves. Stops at `max` moves or at the first move that isn't legal.
+ */
+export function bestLineBefore(game: ParsedGame, positions: (PositionEval | undefined)[], ply: number, max = 8): PlayedMove[] {
+  if (ply < 1) return [];
+  const pv = positions[ply - 1]?.lines[0]?.moves ?? [];
+  const out: PlayedMove[] = [];
+  let fen = fenAt(game, ply - 1);
+  for (const uci of pv.slice(0, max)) {
+    try {
+      const m = playUci(fen, uci);
+      out.push(m);
+      fen = m.fenAfter;
+    } catch {
+      break;
+    }
+  }
+  return out;
+}

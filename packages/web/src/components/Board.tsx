@@ -3,15 +3,23 @@ import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import { useEffect, useMemo, useRef } from 'react';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import { LABEL_META } from '../viewmodel.ts';
 import { LabelGlyph } from './LabelGlyph.tsx';
 
+/** An arrow from → to, or a circle on `from` when `to` is omitted. */
 export interface Arrow {
   from: string;
-  to: string;
+  to?: string;
   brush: 'green' | 'blue' | 'red' | 'yellow';
 }
+
+const PROMOTION_PIECES = [
+  ['q', 'queen'],
+  ['r', 'rook'],
+  ['b', 'bishop'],
+  ['n', 'knight'],
+] as const;
 
 interface Props {
   fen: string;
@@ -20,7 +28,7 @@ interface Props {
   /** Label badge drawn on the destination square of the last move. */
   label?: Label;
   arrows?: Arrow[];
-  /** Called with a UCI move when the user moves a piece (promotions become queens). */
+  /** Called with a UCI move when the user moves a piece. Promotions ask which piece first. */
   onMove?: (uci: string) => void;
 }
 
@@ -40,6 +48,7 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
   onMoveRef.current = onMove;
   const fenRef = useRef(fen);
   fenRef.current = fen;
+  const [promotion, setPromotion] = useState<{ orig: string; dest: string; color: Color } | null>(null);
 
   useEffect(() => {
     cg.current = Chessground(el.current!, {
@@ -52,8 +61,8 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
         showDests: true,
         events: {
           after: (orig, dest) => {
-            const promo = isPromotion(fenRef.current, orig, dest) ? 'q' : '';
-            onMoveRef.current?.(`${orig}${dest}${promo}`);
+            if (isPromotion(fenRef.current, orig, dest)) setPromotion({ orig, dest, color: turnOf(fenRef.current) });
+            else onMoveRef.current?.(`${orig}${dest}`);
           },
         },
       },
@@ -77,9 +86,16 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
   }, [fen, orientation, lastMove?.[0], lastMove?.[1], dests, turn, !!onMove]);
 
   useEffect(() => {
-    const shapes: DrawShape[] = arrows.map((a) => ({ orig: a.from as Key, dest: a.to as Key, brush: a.brush }));
+    const shapes: DrawShape[] = arrows.map((a) => ({ orig: a.from as Key, dest: a.to as Key | undefined, brush: a.brush }));
     cg.current?.setAutoShapes(shapes);
   }, [arrowKey]);
+
+  const choosePromotion = (piece: string | null) => {
+    const p = promotion;
+    setPromotion(null);
+    if (p && piece) onMoveRef.current?.(`${p.orig}${p.dest}${piece}`);
+    else cg.current?.set({ fen: fenRef.current }); // cancelled: put the pawn back
+  };
 
   const badge = label && lastMove ? { ...squarePercent(lastMove[1], orientation), meta: LABEL_META[label] } : null;
 
@@ -93,6 +109,18 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
           title={badge.meta.text}
         >
           <LabelGlyph label={label!} />
+        </div>
+      )}
+      {promotion && (
+        <div className="promotion-overlay" onClick={() => choosePromotion(null)}>
+          {/* Inside a .cg-wrap so chessground's piece images apply. */}
+          <div className="promotion-picker cg-wrap" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Promote to">
+            {PROMOTION_PIECES.map(([letter, role]) => (
+              <button key={letter} className="promotion-choice" onClick={() => choosePromotion(letter)} title={role}>
+                {createElement('piece', { className: `${role} ${promotion.color}` })}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
