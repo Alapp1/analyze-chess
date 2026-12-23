@@ -9,8 +9,9 @@
   "scripts": {
     "test": "bun test",
     "test:engine": "ENGINE_TESTS=1 bun test engine",
+    "test:browser": "playwright test -c tests/browser",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p packages/core && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server && tsc -p packages/web && tsc -p packages/sync && tsc -p packages/sync/web",
+    "typecheck": "tsc -p packages/core && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server && tsc -p packages/web && tsc -p packages/sync && tsc -p packages/sync/web && tsc -p tests/browser",
     "analyze": "bun packages/server/src/cli/analyze.ts",
     "build-book": "bun packages/server/scripts/build-book.ts",
     "build": "cd packages/web && bunx --bun vite build",
@@ -22,6 +23,7 @@
     "sync": "bun packages/sync/src/main.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/bun": "^1.5.0",
     "oxlint": "1.99.0",
     "typescript": "^7.1.2"

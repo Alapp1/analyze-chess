@@ -1,20 +1,24 @@
+# Checks every pull request and main. When both checks pass on main, the website is deployed.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # "Run workflow" on the Actions page: check and deploy main again
 
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the run in progress.
+# A newer push to the same pull request replaces the run in progress. On main, runs wait for each
+# other, so two deploys never overlap.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check: # the name to require in the ruleset for main
+  # The ruleset for main requires `check` and `website`, by these names.
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -41,3 +45,80 @@ jobs:
         if: ${{ !cancelled() }}
       - run: bun run build
         if: ${{ !cancelled() }}
+
+  # Builds the real server image and uses it in a browser.
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: bun
+        run: |
+          version=$(sed -nE 's/^FROM oven\/bun:([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' packages/sync/Dockerfile | head -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+      - run: bun install --frozen-lockfile
+      - run: bun tests/browser/make-puzzles.ts .data/web-puzzles.db
+      - run: docker build -f packages/sync/Dockerfile -t website .
+      - name: Start the server
+        run: |
+          docker run -d --name website -p 8080:8080 -e PORT=8080 -e SYNC_BASE_URL=http://localhost:8080 \
+            -e SNAPSHOTS_ONLY=1 -e SYNC_DB_PATH=/data/sync.db -e PUZZLES_DB_PATH=/app/puzzles.db website
+          curl -sS --fail --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8080/api/health
+      - run: bunx playwright install --with-deps --only-shell chromium
+      - run: bun run test:browser
+        env:
+          BASE_URL: http://localhost:8080
+      - name: Server log
+        if: ${{ failure() }}
+        run: docker logs website
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: browser-traces # open with `bunx playwright show-trace <trace.zip>`
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: [check, website]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: # holds FLY_API_TOKEN; only main can use it
+      name: production
+      url: https://postgambit.fly.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The puzzles are too big for the repository. For new ones, see "New puzzles" in DEPLOY.md.
+      - name: Download the puzzles
+        env:
+          URL: https://github.com/Alapp1/analyze-chess/releases/download/puzzles-1/web-puzzles.db.zst
+          SHA256: 8a9e36801c32331f614d9c1e56f5eb00fb7d20df603af772a84d9c1959d4b98d
+        run: |
+          mkdir .data
+          curl -sSL --fail --retry 3 -o puzzles.zst "$URL"
+          echo "$SHA256  puzzles.zst" | sha256sum --check
+          zstd -d puzzles.zst -o .data/web-puzzles.db
+      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+      - run: flyctl deploy --ha=false --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Check the live site
+        env:
+          SITE: https://postgambit.fly.dev
+        run: |
+          get() { curl -sS --fail --retry 5 --retry-delay 3 --retry-all-errors "$SITE$1"; }
+          get /api/health | grep '"ok":true'
+          get /account > /dev/null
+          get /engine/stockfish-19-lite-single.wasm > /dev/null
+          script=$(get / | grep -o '/assets/index-[^"]*\.js' | head -n 1)
+          test -n "$script"
+          get "$script" > /dev/null

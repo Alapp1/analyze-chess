@@ -61,6 +61,7 @@ On first run, choose "Continue without an account" and enter your chess.com user
 | `bun run dev` | Server plus Vite with hot reload (http://localhost:5173) |
 | `bun test` | Unit tests (no Stockfish needed) |
 | `bun run test:engine` | Tests against real Stockfish |
+| `bun run test:browser` | Tests the website in a browser (run `bun run build` first, and `bunx playwright install chromium` once, or set `CHROMIUM=/usr/bin/chromium`) |
 | `bun run typecheck` | Type-check every package |
 | `bun run lint` | Lint with oxlint |
 | `bun analyze game.pgn` | Analyze a PGN in the terminal |
@@ -69,7 +70,7 @@ On first run, choose "Continue without an account" and enter your chess.com user
 | `bun run build-book` | Rebuild the opening data |
 | `bun run calibrate-accuracy` | Fit the accuracy formula to chess.com's numbers |
 
-Every pull request runs the linter, type check, unit tests and build (`.github/workflows/ci.yml`). The Stockfish tests only run locally, since results depend on the Stockfish version.
+Every pull request gets two checks (`.github/workflows/ci.yml`): `check` runs the linter, type check, unit tests and build, and `website` builds the server image and uses it in a browser. Merging to `main` deploys the website once both pass. The Stockfish tests only run locally, since results depend on the Stockfish version.
 
 Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync, see `DEPLOY.md`). `scope.md` describes the goals and `PLAN.md` the design.
 

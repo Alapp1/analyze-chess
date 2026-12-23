@@ -347,7 +347,9 @@ As built:
 - **Privacy policy:** `core/src/privacy.ts`, shown at `/privacy` in the app and on the sync service. It names who runs the service with a contact address (`CONTACT`), Fly.io and Resend, and self-service account deletion is in place. If continuous backups are turned on, name Tigris too.
 - **iOS:** chessground and chessops are GPL and belong to other people, and App Store terms are widely seen as conflicting with the GPL. Settle this before starting the port (permission, or a board and rules library under another license; Stockfish has the same problem).
 
-**Repository checks (2026-12-23).** CI (`.github/workflows/ci.yml`) runs lint, type check, unit tests and the build on pull requests and on `main`. The linter is oxlint (`.oxlintrc.json`): its default correctness rules plus React's, minus three that object to patterns used here on purpose. Dependabot proposes updates weekly. Left out for now: commit hooks, a formatter, coverage, Stockfish tests in CI (results depend on the version), and automatic deploys (the puzzle file isn't in the repository, and it would need a Fly token on GitHub).
+**Repository checks (2026-12-23).** CI (`.github/workflows/ci.yml`) runs lint, type check, unit tests and the build on pull requests and on `main`. The linter is oxlint (`.oxlintrc.json`): its default correctness rules plus React's, minus three that object to patterns used here on purpose. Dependabot proposes updates weekly. Left out for now: commit hooks, a formatter, coverage, and Stockfish tests in CI (results depend on the version).
+
+**Automatic deploys (2026-12-23).** CI has two checks: `check` (code) and `website` (builds the server image and runs `tests/browser` against it, with a few test puzzles instead of the real file). Merging to `main` deploys to Fly once both pass, then checks that the live site answers. The real puzzle file is a GitHub release, pinned by its checksum in the workflow; the Fly token belongs to the `production` environment, which only `main` can use.
 
 ## 7. Accounts, players and following (planning, 2026-12-23)
 
