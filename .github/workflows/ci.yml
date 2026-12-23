@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The ruleset for main requires `check` and `website`, by these names.
-  check:
+  # The ruleset for main requires `lint-and-test` and `browser-test`, by these names.
+  lint-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,7 +47,7 @@ jobs:
         if: ${{ !cancelled() }}
 
   # Builds the real server image and uses it in a browser.
-  website:
+  browser-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -87,7 +87,7 @@ jobs:
 
   deploy:
     if: ${{ github.ref == 'refs/heads/main' }}
-    needs: [check, website]
+    needs: [lint-and-test, browser-test]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: # holds FLY_API_TOKEN; only main can use it

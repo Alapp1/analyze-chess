@@ -349,7 +349,9 @@ As built:
 
 **Repository checks (2026-12-23).** CI (`.github/workflows/ci.yml`) runs lint, type check, unit tests and the build on pull requests and on `main`. The linter is oxlint (`.oxlintrc.json`): its default correctness rules plus React's, minus three that object to patterns used here on purpose. Dependabot proposes updates weekly. Left out for now: commit hooks, a formatter, coverage, and Stockfish tests in CI (results depend on the version).
 
-**Automatic deploys (2026-12-23).** CI has two checks: `check` (code) and `website` (builds the server image and runs `tests/browser` against it, with a few test puzzles instead of the real file). Merging to `main` deploys to Fly once both pass, then checks that the live site answers. The real puzzle file is a GitHub release, pinned by its checksum in the workflow; the Fly token belongs to the `production` environment, which only `main` can use.
+**Automatic deploys (2026-12-23).** CI has two checks: `lint-and-test` (code) and `browser-test` (builds the server image and runs `tests/browser` against it, with a few test puzzles instead of the real file). Merging to `main` deploys to Fly once both pass, then checks that the live site answers. The real puzzle file is a GitHub release, pinned by its checksum in the workflow; the Fly token belongs to the `production` environment, which only `main` can use.
+
+**Documents, light mode and small features (2026-12-23).** About and Privacy are set as formal documents; the policy's text lives in `core/src/privacy.ts` as numbered sections with optional term lists. Light mode is a mid-gray page with paler panels and fields (dark stays the default, whatever the system uses). The openings browser is one plain list you open level by level, not a tree. Leaving a Climb run pauses it: `web/src/climb-run.ts` keeps it in the browser, per profile, and opening Climb continues it with the clock where it was. Saved items export as PGN (`core/src/saved-pgn.ts`), one at a time or all together.
 
 ## 7. Accounts, players and following (planning, 2026-12-23)
 

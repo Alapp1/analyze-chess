@@ -1,6 +1,7 @@
 // What a visitor does first, on the real server with the real browser Stockfish. The unit tests
 // cover the details; these notice when a page doesn't load or the parts don't work together.
 import { expect, test as base, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 /** Every test also fails on an uncaught error in the page. */
 const test = base.extend<{ pageErrors: void }>({
@@ -89,6 +90,66 @@ test('solves a puzzle and gains rating', async ({ page }) => {
   }
   await expect(page.getByText('Solved!')).toBeVisible();
   await expect(page.locator('.delta.up')).toBeVisible();
+});
+
+test('continues a Climb run after leaving it', async ({ page }) => {
+  await startAsGuest(page);
+  const loaded = page.waitForResponse((r) => r.url().includes('/api/puzzles/next'));
+  await page.goto('/climb');
+  await page.getByRole('button', { name: '3 minutes' }).click();
+  const { fen, moves } = (await (await loaded).json()) as { fen: string; moves: string[] };
+  const player = fen.split(' ')[1] === 'w' ? 'black' : 'white';
+  for (let i = 1; i < moves.length; i += 2) {
+    await expectLastMove(page, moves[i - 1]!, player);
+    await expect(page.getByText(`${player === 'white' ? 'White' : 'Black'} to move`)).toBeVisible();
+    await move(page, moves[i]!, player);
+  }
+  const score = page.locator('.rush-hud .big').first();
+  const secondsLeft = async () => {
+    const [minutes, seconds] = (await page.locator('.rush-hud .big').last().innerText()).split(':');
+    return Number(minutes) * 60 + Number(seconds);
+  };
+  await expect(score).toHaveText('1');
+
+  await page.getByRole('link', { name: 'Saved' }).click();
+  await expect(page.getByText('Nothing saved yet')).toBeVisible();
+  await page.goto('/climb'); // a full page load, as after closing the tab
+  await expect(score).toHaveText('1');
+  const left = await secondsLeft();
+  await page.goto('/saved');
+  await page.waitForTimeout(4000);
+  await page.goto('/climb');
+  await expect(score).toHaveText('1');
+  expect(await secondsLeft()).toBeGreaterThanOrEqual(left - 2); // the clock stood still
+
+  // An ended run doesn't come back.
+  await page.getByRole('button', { name: 'End run' }).click();
+  await expect(page.getByText('Run ended.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '3 minutes' })).toBeVisible();
+  await expect(score).toHaveCount(0);
+});
+
+test('exports saved lines as PGN', async ({ page }) => {
+  await startAsGuest(page);
+  await page.evaluate(async () => {
+    const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    for (const [name, moves] of [['King’s pawn', ['e2e4', 'e7e5']], ['Queen’s pawn', ['d2d4']]] as const) {
+      const id = crypto.randomUUID();
+      await fetch(`/api/saved/${id}`, { method: 'PUT', body: JSON.stringify({ id, kind: 'line', startFen, moves, name, note: 'A note.' }) });
+    }
+  });
+  await page.goto('/saved');
+  const download = async (button: ReturnType<Page['getByRole']>) => {
+    const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+    return { name: file.suggestedFilename(), text: await readFile(await file.path(), 'utf8') };
+  };
+  const card = page.getByRole('article').filter({ hasText: 'King’s pawn' });
+  const one = await download(card.getByRole('button', { name: 'Export PGN' }));
+  expect(one.name).toBe('king-s-pawn.pgn');
+  expect(one.text).toContain('{ A note. } 1. e4 e5 *');
+  const all = await download(page.getByRole('button', { name: 'Export all' }));
+  expect(all.text.match(/\[Event /g)).toHaveLength(2);
 });
 
 test('shows the account and privacy pages', async ({ page }) => {

@@ -7,7 +7,8 @@ export function TheoryMoves({ moves, inBook, onPlay }: { moves: TheoryMove[]; in
     <div className="card theory-card">
       <div className="theory-head">
         <strong>Theory</strong>
-        <span className="muted small">{moves.length ? 'named continuations from here' : inBook ? 'the named lines end here' : 'out of book'}</span>
+        <span className="muted small">{moves.length ? 'named continuations' : inBook ? 'the named lines end here' : 'out of book'}</span>
+        {moves.length > 0 && <span className="theory-count-head muted small">Lines</span>}
       </div>
       {moves.map((m) => {
         const { family, variation } = splitOpeningName(m.name);

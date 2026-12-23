@@ -1,4 +1,4 @@
-import { INITIAL_FEN, normalizeSaved, playLine, playSan, sameContent, type PlayedMove, type SavedItem } from '@app/core';
+import { INITIAL_FEN, normalizeSaved, pgnFileName, playLine, playSan, sameContent, type PlayedMove, type SavedItem, savedToPgn } from '@app/core';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Board, type Arrow } from '../components/Board.tsx';
 import { EngineLines } from '../components/EngineLines.tsx';
@@ -11,6 +11,7 @@ import { OpeningBrowser } from '../components/OpeningBrowser.tsx';
 import { SaveDialog } from '../components/SaveDialog.tsx';
 import { TheoryMoves } from '../components/TheoryMoves.tsx';
 import { useExplorer, useLiveEval, useOpening, useOpeningBook, useOpeningTheory } from '../hooks.ts';
+import { downloadText } from '../download.ts';
 import { Link, navigate } from '../router.tsx';
 import { useExplorerService, useSavedService } from '../service.ts';
 import { defaultSavedName, evalBarText, evalText, lineAfterMove, lineRows, lineStartsWith, lineText, mainLineStart, whiteWin } from '../viewmodel.ts';
@@ -241,6 +242,9 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
                     {changed ? 'Save changes' : 'Edit name & note'}
                   </button>
                   {changed && <button onClick={() => setDialog('copy')}>Save as new</button>}
+                  <button onClick={() => downloadText(pgnFileName(item.name), savedToPgn({ ...item, startFen, moves }))} title="Download what's on the board as a PGN file">
+                    Export PGN
+                  </button>
                   {changed && (
                     <button className="link" onClick={revert}>
                       Revert

@@ -51,6 +51,11 @@ export function rushQuit(state: RushState): RushState {
   return state.over ? state : { ...state, over: true, endReason: 'quit' };
 }
 
+/** Continues a run left at `pausedAt`: the time away doesn't count. */
+export function rushResume(state: RushState, pausedAt: number, now: number): RushState {
+  return { ...state, startedAt: state.startedAt + Math.max(0, now - pausedAt) };
+}
+
 /** Target puzzle rating for the next puzzle: starts easy and climbs, steeply at first. */
 export function rushTargetRating(state: Pick<RushState, 'index'>): number {
   const i = state.index;
