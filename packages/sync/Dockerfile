@@ -1,6 +1,6 @@
 # The website, accounts and sync in one server, with Litestream backups. Built from the repository
 # root (see fly.toml). Needs .data/web-puzzles.db: run `bun run web-puzzles` first.
-FROM oven/bun:1.4.5-slim AS manifests
+FROM oven/bun:1.5.0-slim AS manifests
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY packages/core/package.json packages/core/
