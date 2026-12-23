@@ -1,0 +1,491 @@
+// Account pages, served by the sync service on its own domain (passkeys and Google sign-in are
+// bound to it). Routes: /app-login (connect the desktop app), /account (security settings),
+// /reset-password, and / (→ /account).
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { renderSVG } from 'uqr';
+import { authClient, errorText, getConfig, type ServiceConfig } from './client.ts';
+
+const MIN_PASSWORD = 10;
+
+export function App() {
+  const path = location.pathname;
+  if (path === '/app-login') return <AppLogin />;
+  if (path === '/reset-password') return <ResetPassword />;
+  return <Account />;
+}
+
+function Shell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="shell">
+      <div className="brand">Chess Analyze</div>
+      <section className="card">
+        <h1>{title}</h1>
+        {children}
+      </section>
+    </main>
+  );
+}
+
+function useConfig(): ServiceConfig {
+  const [config, setConfig] = useState<ServiceConfig>({ google: false });
+  useEffect(() => void getConfig().then(setConfig), []);
+  return config;
+}
+
+// ---------- Signing in ----------
+
+/** Sign in / create account, including the second factor when 2FA is on. */
+function AuthForms({ intro }: { intro?: ReactNode }) {
+  const config = useConfig();
+  const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'two-factor' | 'forgot' | 'check-email'>('sign-in');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [useBackup, setUseBackup] = useState(false);
+  const [trust, setTrust] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const here = location.href;
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const signIn = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      const { data, error } = await authClient.signIn.email({ email, password, callbackURL: here });
+      if (error) {
+        if (error.status === 403) setInfo('Confirm your email first: we sent you a link.');
+        throw new Error(errorText(error, 'Wrong email or password.'));
+      }
+      if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) setMode('two-factor');
+      else location.reload();
+    });
+  };
+
+  const signUp = (e: FormEvent) => {
+    e.preventDefault();
+    if (password.length < MIN_PASSWORD) return setError(`Use at least ${MIN_PASSWORD} characters.`);
+    void run(async () => {
+      const { error } = await authClient.signUp.email({ email, password, name: name || email.split('@')[0]!, callbackURL: here });
+      if (error) throw new Error(errorText(error));
+      setMode('check-email');
+    });
+  };
+
+  const verifySecond = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      const { error } = useBackup ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() }) : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice: trust });
+      if (error) throw new Error(errorText(error, 'That code didn’t work.'));
+      location.reload();
+    });
+  };
+
+  const forgot = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      await authClient.requestPasswordReset({ email, redirectTo: `${location.origin}/reset-password` });
+      setInfo('If that email has an account, a reset link is on its way.');
+    });
+  };
+
+  const passkey = () =>
+    void run(async () => {
+      const res = await authClient.signIn.passkey();
+      if (res?.error) throw new Error(errorText(res.error, 'Passkey sign-in was cancelled.'));
+      location.reload();
+    });
+
+  const google = () =>
+    void run(async () => {
+      const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: here });
+      if (error) throw new Error(errorText(error));
+    });
+
+  if (mode === 'check-email') {
+    return (
+      <>
+        <p>
+          We sent a confirmation link to <strong>{email}</strong>. Open it to finish creating your account. It brings you back here, signed in.
+        </p>
+        <button className="link" onClick={() => setMode('sign-in')}>
+          Back to sign in
+        </button>
+      </>
+    );
+  }
+
+  if (mode === 'two-factor') {
+    return (
+      <form onSubmit={verifySecond}>
+        <p>{useBackup ? 'Enter one of your backup codes.' : 'Enter the 6-digit code from your authenticator app.'}</p>
+        <input value={code} onChange={(e) => setCode(e.target.value)} inputMode={useBackup ? 'text' : 'numeric'} autoComplete="one-time-code" autoFocus required />
+        {!useBackup && (
+          <label className="check">
+            <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} /> Trust this browser for 30 days
+          </label>
+        )}
+        {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy}>
+          Verify
+        </button>
+        <button type="button" className="link" onClick={() => setUseBackup((b) => !b)}>
+          {useBackup ? 'Use the authenticator app' : 'Use a backup code'}
+        </button>
+      </form>
+    );
+  }
+
+  if (mode === 'forgot') {
+    return (
+      <form onSubmit={forgot}>
+        <p>We’ll email you a link to set a new password.</p>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email" required autoFocus />
+        {info && <p className="info">{info}</p>}
+        {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy}>
+          Send reset link
+        </button>
+        <button type="button" className="link" onClick={() => setMode('sign-in')}>
+          Back to sign in
+        </button>
+      </form>
+    );
+  }
+
+  const signingUp = mode === 'sign-up';
+  return (
+    <>
+      {intro}
+      <div className="tabs">
+        <button className={!signingUp ? 'on' : ''} onClick={() => setMode('sign-in')}>
+          Sign in
+        </button>
+        <button className={signingUp ? 'on' : ''} onClick={() => setMode('sign-up')}>
+          Create account
+        </button>
+      </div>
+      {config.google && (
+        <button className="wide" onClick={google} disabled={busy}>
+          Continue with Google
+        </button>
+      )}
+      {!signingUp && (
+        <button className="wide" onClick={passkey} disabled={busy}>
+          Sign in with a passkey
+        </button>
+      )}
+      <div className="or">or with email</div>
+      <form onSubmit={signingUp ? signUp : signIn}>
+        {signingUp && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" autoComplete="name" />}
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email webauthn" required />
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={signingUp ? `Password (at least ${MIN_PASSWORD} characters)` : 'Password'}
+          autoComplete={signingUp ? 'new-password' : 'current-password'}
+          required
+        />
+        {info && <p className="info">{info}</p>}
+        {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {signingUp ? 'Create account' : 'Sign in'}
+        </button>
+        {!signingUp && (
+          <button type="button" className="link" onClick={() => setMode('forgot')}>
+            Forgot password?
+          </button>
+        )}
+      </form>
+    </>
+  );
+}
+
+// ---------- Connecting the desktop app ----------
+
+function AppLogin() {
+  const session = authClient.useSession();
+  const params = new URLSearchParams(location.search);
+  const redirect = params.get('redirect_uri') ?? '';
+  const challenge = params.get('code_challenge') ?? '';
+  const state = params.get('state') ?? '';
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const back = (query: Record<string, string>) => {
+    const url = new URL(redirect);
+    for (const [k, v] of Object.entries({ ...query, state })) url.searchParams.set(k, v);
+    location.href = url.toString();
+  };
+
+  async function connect() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch('/api/app-auth/code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ redirect_uri: redirect, code_challenge: challenge }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+    if (!res.ok || !body.code) {
+      setBusy(false);
+      return setError(body.error ?? 'Could not connect the app.');
+    }
+    back({ code: body.code });
+  }
+
+  if (!redirect || !challenge) {
+    return (
+      <Shell title="Connect the app">
+        <p className="error">This link is incomplete. Start again from the app’s Settings.</p>
+      </Shell>
+    );
+  }
+  if (session.isPending) return <Shell title="Connect the app">…</Shell>;
+  if (!session.data) {
+    return (
+      <Shell title="Sign in to sync">
+        <AuthForms intro={<p className="muted">Then you’ll connect Chess Analyze on your computer to this account.</p>} />
+      </Shell>
+    );
+  }
+  return (
+    <Shell title="Connect Chess Analyze?">
+      <p>
+        The Chess Analyze app on this computer will sync puzzles, saved lines, follows and settings with <strong>{session.data.user.email}</strong>.
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button onClick={() => back({ error: 'access_denied' })} disabled={busy}>
+          Cancel
+        </button>
+        <button className="primary" onClick={() => void connect()} disabled={busy}>
+          {busy ? 'Connecting…' : 'Connect'}
+        </button>
+      </div>
+      <button className="link" onClick={() => void authClient.signOut().then(() => location.reload())}>
+        Not you? Use another account
+      </button>
+    </Shell>
+  );
+}
+
+// ---------- Password reset ----------
+
+function ResetPassword() {
+  const token = new URLSearchParams(location.search).get('token');
+  const [password, setPassword] = useState('');
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password.length < MIN_PASSWORD) return setError(`Use at least ${MIN_PASSWORD} characters.`);
+    const { error } = await authClient.resetPassword({ newPassword: password, token: token ?? '' });
+    if (error) return setError(errorText(error, 'This link has expired. Ask for a new one.'));
+    setDone(true);
+  }
+
+  return (
+    <Shell title="Set a new password">
+      {!token ? (
+        <p className="error">This link is incomplete or has expired.</p>
+      ) : done ? (
+        <p>
+          Password changed. You’ve been signed out everywhere. <a href="/account">Sign in</a>.
+        </p>
+      ) : (
+        <form onSubmit={submit}>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={`New password (at least ${MIN_PASSWORD} characters)`} autoComplete="new-password" required autoFocus />
+          {error && <p className="error">{error}</p>}
+          <button className="primary">Save password</button>
+        </form>
+      )}
+    </Shell>
+  );
+}
+
+// ---------- Security settings ----------
+
+function Account() {
+  const session = authClient.useSession();
+  if (session.isPending) return <Shell title="Account">…</Shell>;
+  if (!session.data) {
+    return (
+      <Shell title="Chess Analyze account">
+        <AuthForms />
+      </Shell>
+    );
+  }
+  const user = session.data.user as { email: string; twoFactorEnabled?: boolean | null };
+  return (
+    <Shell title="Account">
+      <p>
+        Signed in as <strong>{user.email}</strong>
+      </p>
+      <Passkeys />
+      <TwoFactor enabled={!!user.twoFactorEnabled} />
+      <ChangePassword />
+      <button className="link" onClick={() => void authClient.signOut().then(() => location.reload())}>
+        Sign out of this browser
+      </button>
+    </Shell>
+  );
+}
+
+function Passkeys() {
+  const { data: passkeys, refetch } = authClient.useListPasskeys();
+  const [error, setError] = useState<string | null>(null);
+
+  async function add() {
+    setError(null);
+    const res = await authClient.passkey.addPasskey({ name: navigator.platform || 'Passkey' });
+    if (res?.error) setError(errorText(res.error, 'Adding the passkey was cancelled.'));
+    refetch();
+  }
+  async function remove(id: string) {
+    await authClient.passkey.deletePasskey({ id });
+    refetch();
+  }
+
+  return (
+    <div className="section">
+      <h2>Passkeys</h2>
+      <p className="muted">Sign in with your fingerprint, face or device PIN instead of a password.</p>
+      {passkeys?.map((p) => (
+        <div key={p.id} className="row item">
+          <span>{p.name || 'Passkey'}</span>
+          <span className="muted small">added {new Date(p.createdAt).toLocaleDateString()}</span>
+          <button className="link" onClick={() => void remove(p.id)}>
+            Remove
+          </button>
+        </div>
+      ))}
+      {error && <p className="error">{error}</p>}
+      <button onClick={() => void add()}>Add a passkey</button>
+    </div>
+  );
+}
+
+function TwoFactor({ enabled }: { enabled: boolean }) {
+  const [password, setPassword] = useState('');
+  const [setup, setSetup] = useState<{ totpURI: string; backupCodes: string[] } | null>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const { data, error } = await authClient.twoFactor.enable({ password });
+    if (error || !data) return setError(errorText(error, 'Wrong password.'));
+    if (data.method !== 'totp') return setError('Unexpected response. Try again.');
+    setSetup({ totpURI: data.totpURI, backupCodes: data.backupCodes });
+  }
+  async function confirm(e: FormEvent) {
+    e.preventDefault();
+    const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+    if (error) return setError(errorText(error, 'That code didn’t work. Check the time on your phone.'));
+    setDone(true);
+  }
+  async function disable(e: FormEvent) {
+    e.preventDefault();
+    const { error } = await authClient.twoFactor.disable({ password });
+    if (error) return setError(errorText(error, 'Wrong password.'));
+    location.reload();
+  }
+
+  return (
+    <div className="section">
+      <h2>Two-factor authentication</h2>
+      {enabled || done ? (
+        <>
+          <p>
+            <strong>On.</strong> Signing in with a password also asks for a code from your authenticator app.
+          </p>
+          {setup && done && <BackupCodes codes={setup.backupCodes} />}
+          {!done && (
+            <form onSubmit={disable} className="row">
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" required />
+              <button>Turn off</button>
+            </form>
+          )}
+        </>
+      ) : setup ? (
+        <form onSubmit={confirm}>
+          <p>Scan this with your authenticator app (Google Authenticator, 1Password, Authy…), then enter the code it shows.</p>
+          <div className="qr" dangerouslySetInnerHTML={{ __html: renderSVG(setup.totpURI, { border: 2 }) }} />
+          <details>
+            <summary className="muted small">Can’t scan? Enter the key by hand</summary>
+            <code className="secret">{new URL(setup.totpURI).searchParams.get('secret')}</code>
+          </details>
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="6-digit code" inputMode="numeric" autoComplete="one-time-code" required />
+          {error && <p className="error">{error}</p>}
+          <button className="primary">Turn on</button>
+        </form>
+      ) : (
+        <form onSubmit={start}>
+          <p className="muted">Ask for a code from an authenticator app when signing in with a password.</p>
+          <div className="row">
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Confirm your password" autoComplete="current-password" />
+            <button>Set up</button>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function BackupCodes({ codes }: { codes: string[] }) {
+  return (
+    <div className="backup">
+      <p>
+        <strong>Save these backup codes</strong> somewhere safe. Each works once if you lose your phone.
+      </p>
+      <pre>{codes.join('\n')}</pre>
+    </div>
+  );
+}
+
+function ChangePassword() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [msg, setMsg] = useState<{ error: boolean; text: string } | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (next.length < MIN_PASSWORD) return setMsg({ error: true, text: `Use at least ${MIN_PASSWORD} characters.` });
+    const { error } = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true });
+    setMsg(error ? { error: true, text: errorText(error, 'Wrong current password.') } : { error: false, text: 'Password changed. Other devices were signed out.' });
+    if (!error) {
+      setCurrent('');
+      setNext('');
+    }
+  }
+
+  return (
+    <div className="section">
+      <h2>Password</h2>
+      <form onSubmit={submit}>
+        <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Current password" autoComplete="current-password" required />
+        <input type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="New password" autoComplete="new-password" required />
+        {msg && <p className={msg.error ? 'error' : 'info'}>{msg.text}</p>}
+        <button>Change password</button>
+      </form>
+    </div>
+  );
+}

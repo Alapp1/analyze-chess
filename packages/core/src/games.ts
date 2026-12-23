@@ -4,6 +4,7 @@
 import type { GameAnalysis } from './analyze.ts';
 import type { LabeledMove } from './labels.ts';
 import type { Opening, OpeningEntry } from './openings.ts';
+import type { OpeningTheoryData } from './theory.ts';
 import type { ParsedGame } from './pgn.ts';
 import type { Color, PositionEval } from './ports.ts';
 
@@ -88,7 +89,13 @@ export const DEFAULT_SETTINGS: Settings = { username: null, preAnalyzeCount: 5 }
 
 export type AnalysisState =
   | { state: 'none' }
-  | { state: 'queued' | 'running'; done: number; total: number }
+  | {
+      state: 'queued' | 'running';
+      done: number;
+      total: number;
+      /** `quick`: first pass for the game on screen; `refining`: the full pass after it; `full`: the full pass alone. */
+      phase?: 'quick' | 'full' | 'refining';
+    }
   | { state: 'done'; accuracy: { white: number | null; black: number | null } }
   | { state: 'error'; message: string };
 
@@ -102,16 +109,31 @@ export interface GameListItem {
 export interface GameView {
   summary: GameSummary;
   game: ParsedGame;
+  /** The finished analysis, or the quick pass's (`provisional: true`) while the full one runs. */
   analysis: GameAnalysis | null;
   /** Labels and position evaluations so far while the analysis is still running. */
   partial: LabeledMove[];
   partialPositions: PositionEval[];
   status: AnalysisState;
+  /** The game's opening (chess.com's name when it has one), with the ply it describes. */
+  opening?: Opening | null;
 }
 
 export type ReviewEvent =
   | { type: 'status'; gameId: string; status: AnalysisState }
-  | { type: 'progress'; gameId: string; done: number; total: number; moves: LabeledMove[]; position: PositionEval }
+  | {
+      type: 'progress';
+      gameId: string;
+      phase: 'quick' | 'full' | 'refining';
+      /** The position just evaluated (0 = the start). */
+      index: number;
+      done: number;
+      total: number;
+      moves: LabeledMove[];
+      position: PositionEval;
+    }
+  /** The quick first pass is complete: a full (provisional) review while the full analysis runs. */
+  | { type: 'provisional'; gameId: string; analysis: GameAnalysis }
   | { type: 'done'; gameId: string; analysis: GameAnalysis };
 
 /** Receives live engine output for a position; `final` is true once the search has finished. */
@@ -120,12 +142,15 @@ export type LiveListener = (evaluation: PositionEval, final: boolean) => void;
 export interface ReviewService {
   getSettings(): Promise<Settings>;
   saveSettings(settings: Partial<Settings>): Promise<Settings>;
-  /** The default user's recent games, newest first. Also starts pre-analysis. */
-  recentGames(): Promise<GameListItem[]>;
-  /** Months with games for the default user, newest first ("YYYY-MM"). */
-  months(): Promise<string[]>;
-  /** The default user's games in one month, newest first. No pre-analysis. */
-  monthGames(month: string): Promise<GameListItem[]>;
+  /**
+   * Recent games, newest first, for `username` (default: the settings user). Pre-analysis only
+   * starts for the settings user's own games.
+   */
+  recentGames(username?: string): Promise<GameListItem[]>;
+  /** Months with games, newest first ("YYYY-MM"), for `username` (default: the settings user). */
+  months(username?: string): Promise<string[]>;
+  /** Games in one month, newest first. No pre-analysis. */
+  monthGames(month: string, username?: string): Promise<GameListItem[]>;
   /** Adds a game from PGN text and returns its id, ready for openGame. */
   importPgn(pgn: string): Promise<{ id: string }>;
   /** Loads a game for review and moves its analysis to the front of the queue. */
@@ -138,4 +163,6 @@ export interface ReviewService {
   liveEval(fen: string, listener: LiveListener): () => void;
   /** The opening book (names and book positions), for recognizing openings as moves are played. */
   openingBook(): Promise<OpeningEntry[]>;
+  /** Named lines with full moves, and theory moves per book position (indexes into openingBook()). */
+  openingTheory(): Promise<OpeningTheoryData>;
 }

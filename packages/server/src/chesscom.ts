@@ -1,5 +1,5 @@
 // chess.com public API client (no login): https://www.chess.com/news/view/published-data-api
-import { APP_NAME, type GameSource, type GameSummary } from '@app/core';
+import { APP_NAME, type GameSource, type GameSummary, type PlayerProfile, type PlayerSource } from '@app/core';
 import type { HttpCache } from './db.ts';
 
 const BASE = 'https://api.chess.com/pub';
@@ -62,6 +62,40 @@ export function monthMayChange(url: string, now: number): boolean {
   return now < monthEnd + 2 * 24 * 60 * 60 * 1000;
 }
 
+interface ChessComProfile {
+  username: string;
+  name?: string;
+  avatar?: string;
+  title?: string;
+  country?: string;
+  joined?: number;
+  url: string;
+}
+
+type ChessComStats = Partial<Record<'chess_rapid' | 'chess_blitz' | 'chess_bullet' | 'chess_daily', { last?: { rating?: number } }>>;
+
+export function toProfile(p: ChessComProfile, stats: ChessComStats): PlayerProfile {
+  const rating = (k: keyof ChessComStats) => stats[k]?.last?.rating;
+  const ratings: PlayerProfile['ratings'] = {};
+  for (const [key, tc] of [['chess_rapid', 'rapid'], ['chess_blitz', 'blitz'], ['chess_bullet', 'bullet'], ['chess_daily', 'daily']] as const) {
+    const r = rating(key);
+    if (typeof r === 'number') ratings[tc] = r;
+  }
+  const country = p.country?.match(/\/country\/([A-Z]{2})$/)?.[1];
+  // The API returns usernames in lowercase; the profile URL has the player's own spelling.
+  const fromUrl = decodeURIComponent(p.url.split('/').pop() ?? '');
+  return {
+    username: fromUrl.toLowerCase() === p.username.toLowerCase() ? fromUrl : p.username,
+    url: p.url,
+    ratings,
+    ...(p.name ? { name: p.name } : {}),
+    ...(p.avatar ? { avatar: p.avatar } : {}),
+    ...(p.title ? { title: p.title } : {}),
+    ...(country ? { country } : {}),
+    ...(p.joined ? { joined: p.joined * 1000 } : {}),
+  };
+}
+
 export interface ChessComOptions {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   cache?: HttpCache;
@@ -69,10 +103,12 @@ export interface ChessComOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-export class ChessComSource implements GameSource {
+export class ChessComSource implements GameSource, PlayerSource {
   private fetchFn: NonNullable<ChessComOptions['fetch']>;
   private now: () => number;
   private sleep: (ms: number) => Promise<void>;
+  /** Network requests go one at a time: chess.com rate-limits parallel requests. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private opts: ChessComOptions = {}) {
     this.fetchFn = opts.fetch ?? ((url, init) => fetch(url, init));
@@ -81,6 +117,15 @@ export class ChessComSource implements GameSource {
   }
 
   private async getJson<T>(url: string, mayChange: boolean): Promise<T> {
+    const cached = this.opts.cache?.get(url);
+    if (cached && (!mayChange || this.now() - cached.fetchedAt < FRESH_MS)) return cached.json as T;
+    const run = this.queue.then(() => this.fetchJson<T>(url, mayChange));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async fetchJson<T>(url: string, mayChange: boolean): Promise<T> {
+    // Another queued request may have fetched this URL while we waited.
     const cached = this.opts.cache?.get(url);
     if (cached && (!mayChange || this.now() - cached.fetchedAt < FRESH_MS)) return cached.json as T;
 
@@ -107,6 +152,21 @@ export class ChessComSource implements GameSource {
       this.opts.cache?.put(url, json, this.now());
       return json;
     }
+  }
+
+  private playerUrl(username: string): string {
+    return `${BASE}/player/${encodeURIComponent(username.trim().toLowerCase())}`;
+  }
+
+  async profile(username: string): Promise<PlayerProfile> {
+    const profile = await this.getJson<ChessComProfile>(this.playerUrl(username), true);
+    let stats: ChessComStats = {};
+    try {
+      stats = await this.getJson<ChessComStats>(`${this.playerUrl(username)}/stats`, true);
+    } catch (err) {
+      if (!(err instanceof ChessComError)) throw err; // ratings are optional
+    }
+    return toProfile(profile, stats);
   }
 
   private archivesUrl(username: string): string {

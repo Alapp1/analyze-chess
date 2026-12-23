@@ -96,13 +96,13 @@ export class StockfishEngine implements Engine {
     );
   }
 
-  analyze(fen: string, settings: EngineSettings, onInfo?: (partial: PositionEval) => void): Promise<PositionEval> {
+  analyze(fen: string, settings: EngineSettings, onInfo?: (partial: PositionEval, nodes: number) => void): Promise<PositionEval> {
     const job = this.queue.then(() => this.run(fen, settings, onInfo));
     this.queue = job.catch(() => undefined);
     return job;
   }
 
-  private async run(fen: string, settings: EngineSettings, onInfo?: (partial: PositionEval) => void): Promise<PositionEval> {
+  private async run(fen: string, settings: EngineSettings, onInfo?: (partial: PositionEval, nodes: number) => void): Promise<PositionEval> {
     this.busy = true;
     this.stopPending = false;
     try {
@@ -117,7 +117,7 @@ export class StockfishEngine implements Engine {
       this.searching = true;
       try {
         const done = this.request([`position fen ${fen}`, `go nodes ${settings.nodes}`], (l) => l.startsWith('bestmove'), (l) => {
-          if (collector.push(l) && onInfo) onInfo({ fen, lines: collector.lines() });
+          if (collector.push(l) && onInfo) onInfo({ fen, lines: collector.lines() }, collector.nodes);
         });
         if (this.stopPending) this.send('stop');
         await done;

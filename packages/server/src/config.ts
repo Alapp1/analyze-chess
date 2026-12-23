@@ -15,3 +15,6 @@ export function migrateLegacyDb(): void {
     if (existsSync(legacy + suffix)) renameSync(legacy + suffix, APP_DB_PATH + suffix);
   }
 }
+
+/** The hosted accounts and sync service. Override with SYNC_URL (the development server is `bun run sync`). */
+export const SYNC_URL = (process.env.SYNC_URL ?? 'http://localhost:4400').replace(/\/+$/, '');

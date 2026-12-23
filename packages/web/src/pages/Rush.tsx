@@ -198,7 +198,6 @@ export function Rush() {
         {MODES.map((m) => (
           <button key={m} className="card mode" onClick={() => void start(m)}>
             <div className="mode-name">{RUSH_MODE_NAMES[m]}</div>
-            <div className="muted small">{m === 'survival' ? 'No clock. Three strikes and you’re out.' : 'Three strikes and you’re out.'}</div>
             <div className="mode-best">
               Best <strong>{stats?.best[m] ?? 0}</strong>
             </div>

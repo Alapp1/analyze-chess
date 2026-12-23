@@ -3,7 +3,7 @@
 // Each puzzle's FEN is the position BEFORE the opponent's move. moves[0] is the opponent's move,
 // which the app plays automatically; the player then finds moves[1], the app replies moves[2], etc.
 
-import { DEFAULT_GLICKO, glicko2Update, PUZZLE_GLICKO_OPTIONS, type Glicko } from './glicko2.ts';
+import { glicko2Update, PUZZLE_GLICKO_OPTIONS, type Glicko } from './glicko2.ts';
 import { playUci, type PlayedMove } from './moves.ts';
 import { positionFromFen } from './pgn.ts';
 import type { Color } from './ports.ts';
@@ -103,9 +103,19 @@ export interface PuzzleAttempt {
 }
 
 export interface PuzzleProfile extends Glicko {
+  /** Rated (normal-mode) puzzles. */
   attempts: number;
   solved: number;
+  /** Rush puzzles: counted, never rated. */
+  rushAttempts: number;
+  rushSolved: number;
 }
+
+/**
+ * Where a new puzzle player starts. Glicko's usual RD 350 made the first few puzzles swing the
+ * rating by 100–200 points, which looks broken; 150 starts at ±30–60 and settles near ±20.
+ */
+export const PUZZLE_START: Glicko = { rating: 1500, rd: 150, vol: 0.06 };
 
 /** Applies one rated attempt (each attempt is its own rating period, as on Lichess). */
 export function rateAttempt(player: Glicko, attempt: Pick<PuzzleAttempt, 'solved' | 'puzzleRating' | 'puzzleRd'>): Glicko {
@@ -115,9 +125,16 @@ export function rateAttempt(player: Glicko, attempt: Pick<PuzzleAttempt, 'solved
 /** The player's puzzle rating, recomputed from the attempt log. Only normal-mode attempts are rated. */
 export function profileFromAttempts(attempts: PuzzleAttempt[]): PuzzleProfile {
   const rated = attempts.filter((a) => a.mode === 'normal').sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  let g: Glicko = DEFAULT_GLICKO;
+  let g: Glicko = PUZZLE_START;
   for (const a of rated) g = rateAttempt(g, a);
-  return { ...g, attempts: rated.length, solved: rated.filter((a) => a.solved).length };
+  const rush = attempts.filter((a) => a.mode === 'rush');
+  return {
+    ...g,
+    attempts: rated.length,
+    solved: rated.filter((a) => a.solved).length,
+    rushAttempts: rush.length,
+    rushSolved: rush.filter((a) => a.solved).length,
+  };
 }
 
 // ---------- Service the UI talks to ----------

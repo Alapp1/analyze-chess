@@ -1,6 +1,6 @@
-import type { PuzzleService, ReviewService, SavedService } from '@app/core';
+import type { ExplorerService, PlayersService, PuzzleService, SessionService, ReviewService, SavedService } from '@app/core';
 import { createContext, useContext } from 'react';
-import { HttpPuzzleService, HttpReviewService, HttpSavedService } from './api.ts';
+import { HttpExplorerService, HttpPlayersService, HttpPuzzleService, HttpSessionService, HttpReviewService, HttpSavedService } from './api.ts';
 
 export const ServiceContext = createContext<ReviewService>(new HttpReviewService());
 export const PuzzleServiceContext = createContext<PuzzleService>(new HttpPuzzleService());
@@ -17,4 +17,22 @@ export const SavedServiceContext = createContext<SavedService>(new HttpSavedServ
 
 export function useSavedService(): SavedService {
   return useContext(SavedServiceContext);
+}
+
+export const PlayersServiceContext = createContext<PlayersService>(new HttpPlayersService());
+
+export function usePlayersService(): PlayersService {
+  return useContext(PlayersServiceContext);
+}
+
+export const SessionServiceContext = createContext<SessionService>(new HttpSessionService());
+
+export function useSessionService(): SessionService {
+  return useContext(SessionServiceContext);
+}
+
+export const ExplorerServiceContext = createContext<ExplorerService>(new HttpExplorerService());
+
+export function useExplorerService(): ExplorerService {
+  return useContext(ExplorerServiceContext);
 }

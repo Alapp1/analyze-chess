@@ -4,6 +4,8 @@ import { toWhitePov } from './winprob.ts';
 export interface UciInfo {
   multipv: number;
   line: PvLine;
+  /** Nodes searched so far, when the engine reported it. */
+  nodes?: number;
 }
 
 /**
@@ -18,6 +20,7 @@ export function parseInfoLine(line: string, sideToMove: Color): UciInfo | null {
   let multipv = 1;
   let score: Score | undefined;
   let pv: string[] | undefined;
+  let nodes: number | undefined;
   for (let i = 1; i < t.length; i++) {
     switch (t[i]) {
       case 'depth':
@@ -25,6 +28,9 @@ export function parseInfoLine(line: string, sideToMove: Color): UciInfo | null {
         break;
       case 'multipv':
         multipv = Number(t[++i]);
+        break;
+      case 'nodes':
+        nodes = Number(t[++i]);
         break;
       case 'score': {
         const kind = t[++i];
@@ -41,12 +47,14 @@ export function parseInfoLine(line: string, sideToMove: Color): UciInfo | null {
     }
   }
   if (depth === undefined || !score || !pv || pv.length === 0) return null;
-  return { multipv, line: { moves: pv, score: toWhitePov(score, sideToMove), depth } };
+  return { multipv, line: { moves: pv, score: toWhitePov(score, sideToMove), depth }, ...(nodes !== undefined && { nodes }) };
 }
 
 /** Collects the latest line per multipv index while a search runs. */
 export class PvCollector {
   private byIndex = new Map<number, PvLine>();
+  /** Nodes searched, from the latest info line that said. */
+  nodes = 0;
   constructor(private sideToMove: Color) {}
 
   /** Returns true if the line updated the collected lines. */
@@ -54,6 +62,7 @@ export class PvCollector {
     const info = parseInfoLine(rawLine, this.sideToMove);
     if (!info) return false;
     this.byIndex.set(info.multipv, info.line);
+    if (info.nodes !== undefined) this.nodes = info.nodes;
     return true;
   }
 

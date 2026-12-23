@@ -1,0 +1,57 @@
+// HTTP routes of the sync service.
+//
+//   /api/auth/*        Better Auth (sign-up, sign-in, email verification, password reset,
+//                      Google, two-factor, passkeys). Send `Authorization: Bearer <token>`
+//                      from devices; the token comes back in the `set-auth-token` header.
+//   POST /api/sync     ← SyncRequest → SyncResponse   (signed in)
+//   POST /api/app-auth/code   ← { redirect_uri, code_challenge }  → { code }   (signed in, same origin)
+//   POST /api/app-auth/token  ← { code, code_verifier, redirect_uri } → { token, user }
+//   GET  /api/config   → { google }   (which sign-in buttons the pages show)
+//   GET  /api/health   → { ok: true }
+import { parseSyncRequest, SyncValidationError } from '@app/core';
+import { AppAuthError, type AppAuth } from './app-auth.ts';
+import type { Auth } from './auth.ts';
+import { SyncQuotaError, type SyncStore } from './store.ts';
+
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
+/** Bodies above this are refused before parsing (500 changes × 32 KB fits comfortably). */
+const MAX_BODY_BYTES = 20 * 1024 * 1024;
+
+export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, options: { google?: boolean } = {}) {
+  return async function fetch(req: Request): Promise<Response> {
+    const path = new URL(req.url).pathname;
+    try {
+      if (path.startsWith('/api/auth/')) return await auth.handler(req);
+      if (path === '/api/health') return json({ ok: true });
+      if (path === '/api/config') return json({ google: !!options.google });
+      if (appAuth && path === '/api/app-auth/code' && req.method === 'POST') {
+        // Cookie-authenticated: only the service's own pages may ask (blocks cross-site requests).
+        if (req.headers.get('origin') !== new URL(req.url).origin) return json({ error: 'forbidden' }, 403);
+        const session = await auth.api.getSession({ headers: req.headers });
+        if (!session) return json({ error: 'sign in required' }, 401);
+        const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+        return json({ code: appAuth.createCode(session.user.id, body.redirect_uri, body.code_challenge) });
+      }
+      if (appAuth && path === '/api/app-auth/token' && req.method === 'POST') {
+        const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+        return json(await appAuth.exchange(body.code, body.code_verifier, body.redirect_uri));
+      }
+      if (path === '/api/sync') {
+        if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+        const session = await auth.api.getSession({ headers: req.headers });
+        if (!session) return json({ error: 'sign in required' }, 401);
+        if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'request too large' }, 413);
+        const body = await req.json().catch(() => null);
+        return json(store.sync(session.user.id, parseSyncRequest(body)));
+      }
+      return json({ error: 'not found' }, 404);
+    } catch (err) {
+      if (err instanceof SyncValidationError) return json({ error: err.message }, 400);
+      if (err instanceof AppAuthError) return json({ error: err.message }, err.status);
+      if (err instanceof SyncQuotaError) return json({ error: err.message }, 507);
+      console.error(err);
+      return json({ error: 'internal error' }, 500);
+    }
+  };
+}

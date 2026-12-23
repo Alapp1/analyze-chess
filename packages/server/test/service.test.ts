@@ -240,10 +240,31 @@ describe('openings', () => {
       openings: { book: createOpeningBook(entries), entries },
     });
     const items = await service.recentGames();
-    expect(items[0]!.opening).toEqual({ eco: 'B00', name: "King's Pawn Game" }); // 1. e4 e5 2. h3 …
+    expect(items[0]!.opening).toEqual({ eco: 'B00', name: "King's Pawn Game", ply: 1 }); // 1. e4 e5 2. h3 …
     expect(items[1]!.opening?.eco).toBe('A40'); // 1. d4 …
     expect(items[2]!.opening).toBeNull(); // 1. c4 … isn't in this small book
     expect(await service.openingBook()).toEqual(entries);
+  });
+
+  test("chess.com's own opening name wins, with the ply its moves reach", async () => {
+    const after = (pgn: string) => parseGame(pgn).moves.at(-1)!.fenAfter;
+    const entries = [[after('1. e4'), 'B00', "King's Pawn Game"], [after('1. e4 c6'), 'B10', 'Caro-Kann Defense']] as OpeningEntry[];
+    const theory = { positions: entries.length, lines: [['B10', 'Caro-Kann Defense', 'e4 c6'] as [string, string, string]], edges: [] };
+    const db = openDb(':memory:');
+    const base = setup({ db });
+    const service = new LocalReviewService({
+      source: base.source,
+      scheduler: base.scheduler,
+      cache: new SqliteAnalysisCache(db),
+      store: base.store,
+      openings: { book: createOpeningBook(entries), entries, theory },
+    });
+    const pgn = (ecoUrl: string) => `[ECO "B12"]\n[ECOUrl "${ecoUrl}"]\n\n1. e4 c6 2. Nc3 d5 3. Nf3 *`;
+    const { id } = await service.importPgn(pgn('https://www.chess.com/openings/Caro-Kann-Defense-2.Nc3-d5'));
+    expect((await service.openGame(id)).opening).toEqual({ eco: 'B12', name: 'Caro-Kann Defense: 2.Nc3 d5', ply: 4 });
+    // A name without moves only gets a depth when it matches the Lichess name.
+    const plain = await service.importPgn(pgn('https://www.chess.com/openings/Caro-Kann-Defense'));
+    expect((await service.openGame(plain.id)).opening).toEqual({ eco: 'B12', name: 'Caro-Kann Defense', ply: 2 });
   });
 
   test('without opening data, openings are null and the book is empty', async () => {

@@ -28,7 +28,7 @@ function CreditTable({ title, credits }: { title: string; credits: Credit[] }) {
 export function About({ nav = true }: { nav?: boolean }) {
   return (
     <main className="about">
-      {nav ? <Nav /> : <header className="topbar"><Link to="/" className="button">← Back</Link></header>}
+      {nav ? <Nav /> : <header className="topbar"><Link to="/" className="button">← Home</Link></header>}
       <section className="card">
         <h1>About {APP_TITLE}</h1>
         <p>

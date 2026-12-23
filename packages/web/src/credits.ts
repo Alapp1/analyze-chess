@@ -14,6 +14,8 @@ export const SOFTWARE: Credit[] = [
   { name: 'React', url: 'https://react.dev/', use: 'UI framework', license: 'MIT' },
   { name: 'Bun', url: 'https://bun.sh/', use: 'Runtime, server, tests', license: 'MIT' },
   { name: 'Vite', url: 'https://vite.dev/', use: 'Web build', license: 'MIT' },
+  { name: 'Better Auth', url: 'https://www.better-auth.com/', use: 'Accounts, two-factor and passkeys (sync service)', license: 'MIT' },
+  { name: 'SimpleWebAuthn', url: 'https://simplewebauthn.dev/', use: 'Passkeys, used by Better Auth', license: 'MIT' },
 ];
 
 export const ARTWORK: Credit[] = [
@@ -23,6 +25,7 @@ export const ARTWORK: Credit[] = [
 
 export const DATA: Credit[] = [
   { name: 'Lichess puzzle database', url: 'https://database.lichess.org/#puzzles', use: 'Puzzles', license: 'CC0' },
-  { name: 'lichess-org/chess-openings', url: 'https://github.com/lichess-org/chess-openings', use: 'Opening names and book positions', license: 'CC0' },
+  { name: 'lichess-org/chess-openings', url: 'https://github.com/lichess-org/chess-openings', use: 'Opening names, book positions and named lines', license: 'CC0' },
+  { name: 'Lichess opening explorer', url: 'https://lichess.org/api#tag/Opening-Explorer', use: 'Masters games per position, and main lines (online, cached)', license: 'Lichess API' },
   { name: 'Chess.com Published-Data API', url: 'https://www.chess.com/news/view/published-data-api', use: 'Your games, and Chess.com accuracy scores where shown', license: 'Public API' },
 ];

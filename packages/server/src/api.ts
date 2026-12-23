@@ -1,5 +1,13 @@
 // HTTP + WebSocket adapter over ReviewService. Binds to 127.0.0.1 only.
 //
+//   (games routes take ?user=<chess.com username>; default is the settings user)
+//   GET  /api/session           → Session            (profile null on first visit)
+//   POST /api/session/guest     → Session            (continue without an account)
+//   POST /api/session/sign-in   ← { returnTo }       → { url }   (open it: the hosted sign-in page)
+//   GET  /auth/callback?code&state                 (the hosted page sends the browser here)
+//   POST /api/session/sign-out  → Session            (back to the guest profile)
+//   POST /api/session/sync      → Session            (sync now)
+//   POST /api/session/import-guest → Session         (copy guest data into the account)
 //   GET  /api/settings          → Settings
 //   PUT  /api/settings          ← Partial<Settings>  → Settings
 //   GET  /api/games/recent      → GameListItem[]     (also starts pre-analysis)
@@ -11,6 +19,9 @@
 //        client → { type: "live", id, fen } | { type: "live-stop" }
 //        server → { type: "live", id, evaluation, final }   (throttled to ~10/s)
 //   GET  /api/openings          → OpeningEntry[]     (names and book positions)
+//   GET  /api/openings/theory   → OpeningTheoryData  (named lines and theory moves)
+//   GET  /api/explorer?fen=     → ExplorerResult     (Lichess Masters; 503 when unavailable)
+//   GET  /api/explorer/main-line?fen= → { moves }    (most-played line, standard UCI)
 //   GET  /api/puzzles/status    → { count }
 //   GET  /api/puzzles/themes    → string[]
 //   GET  /api/puzzles/next?rating=&mode=&theme=&exclude=a,b  → Puzzle
@@ -23,12 +34,24 @@
 //   GET    /api/saved/:id       → SavedItem
 //   PUT    /api/saved/:id       ← SavedInput         → SavedItem   (create or update; client id)
 //   DELETE /api/saved/:id       → { ok: true }       (tombstone)
+//   GET    /api/players/following        → FollowingEntry[]
+//   GET    /api/players/followed-names   → string[]
+//   PUT    /api/players/following/:u     → FollowedPlayer
+//   DELETE /api/players/following/:u     → { ok: true }
+//   GET    /api/players/feed             → Feed
+//   POST   /api/players/feed/seen        → { ok: true }
+//   GET    /api/players/opponents        → OpponentStat[]
+//   GET    /api/player/:u                → PlayerProfile
+//   GET    /api/player/:u/head-to-head   → GameListItem[]
 //   anything else               → the built web app (packages/web/dist), with SPA fallback
-import type { PositionEval, PuzzleMode, PuzzleService, ReviewEvent, ReviewService, SavedService } from '@app/core';
+import { positionFromFen } from '@app/core';
+import type { ExplorerService, PlayersService, SessionService, PositionEval, PuzzleMode, PuzzleService, ReviewEvent, ReviewService, SavedService } from '@app/core';
 import type { Server, ServerWebSocket } from 'bun';
 import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { ChessComError } from './chesscom.ts';
+import { ExplorerUnavailableError } from './explorer.ts';
+import { SignInError } from './profiles.ts';
 import { PuzzlesNotImportedError } from './puzzle-service.ts';
 import { BadRequestError, NotFoundError } from './service.ts';
 
@@ -78,6 +101,16 @@ function startLive(service: ReviewService, ws: ServerWebSocket<SocketData>, id: 
   }
 }
 
+/** True if `fen` is a legal position. */
+function safeFen(fen: string): boolean {
+  try {
+    positionFromFen(fen);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -87,6 +120,8 @@ function errorResponse(err: unknown): Response {
   if (err instanceof NotFoundError) return json({ error: err.message }, 404);
   if (err instanceof PuzzlesNotImportedError) return json({ error: err.message }, 503);
   if (err instanceof ChessComError) return json({ error: err.message }, err.status);
+  if (err instanceof ExplorerUnavailableError) return json({ error: err.message }, 503);
+  if (err instanceof SignInError) return json({ error: err.message }, 400);
   console.error(err);
   return json({ error: err instanceof Error ? err.message : 'internal error' }, 500);
 }
@@ -107,7 +142,54 @@ export interface ServeOptions {
   webDist?: string;
   puzzles?: PuzzleService;
   saved?: SavedService;
+  players?: PlayersService;
+  session?: SessionService;
+  explorer?: ExplorerService;
+  /** Finishes a browser sign-in (GET /auth/callback); returns where to send the browser. */
+  authCallback?: (params: URLSearchParams) => Promise<string>;
 }
+
+async function playersRoute(players: PlayersService, req: Request, path: string): Promise<Response | null> {
+  const get = req.method === 'GET';
+  if (path === '/api/players/following' && get) return json(await players.following());
+  if (path === '/api/players/followed-names' && get) return json(await players.followedNames());
+  if (path === '/api/players/feed' && get) return json(await players.feed());
+  if (path === '/api/players/feed/seen' && req.method === 'POST') {
+    await players.markFeedSeen();
+    return json({ ok: true });
+  }
+  if (path === '/api/players/opponents' && get) return json(await players.recentOpponents());
+  const follow = path.match(/^\/api\/players\/following\/([^/]+)$/);
+  if (follow) {
+    const u = decodeURIComponent(follow[1]!);
+    if (req.method === 'PUT') return json(await players.follow(u));
+    if (req.method === 'DELETE') {
+      await players.unfollow(u);
+      return json({ ok: true });
+    }
+  }
+  const h2h = path.match(/^\/api\/player\/([^/]+)\/head-to-head$/);
+  if (h2h && get) return json(await players.headToHead(decodeURIComponent(h2h[1]!)));
+  const profile = path.match(/^\/api\/player\/([^/]+)$/);
+  if (profile && get) return json(await players.profile(decodeURIComponent(profile[1]!)));
+  return null;
+}
+
+async function sessionRoute(session: SessionService, req: Request, path: string): Promise<Response | null> {
+  if (path === '/api/session' && req.method === 'GET') return json(await session.session());
+  if (req.method !== 'POST') return null;
+  if (path === '/api/session/guest') return json(await session.continueAsGuest());
+  if (path === '/api/session/sign-in') {
+    const body = ((await req.json().catch(() => null)) ?? {}) as { returnTo?: string };
+    return json(await session.signIn(body.returnTo ?? ''));
+  }
+  if (path === '/api/session/sign-out') return json(await session.signOut());
+  if (path === '/api/session/sync') return json(await session.syncNow());
+  if (path === '/api/session/import-guest') return json(await session.importGuestData());
+  return null;
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 async function savedRoute(saved: SavedService, req: Request, path: string): Promise<Response | null> {
   if (path === '/api/saved' && req.method === 'GET') return json(await saved.listSaved());
@@ -168,20 +250,46 @@ export function startServer(service: ReviewService, opts: ServeOptions = {}): { 
         if (path === '/api/events') {
           return srv.upgrade(req, { data: {} }) ? undefined : json({ error: 'expected a WebSocket' }, 400);
         }
+        if (opts.session && path.startsWith('/api/session')) {
+          const res = await sessionRoute(opts.session, req, path);
+          if (res) return res;
+        }
+        if (opts.authCallback && path === '/auth/callback' && req.method === 'GET') {
+          try {
+            return Response.redirect(await opts.authCallback(url.searchParams), 302);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : 'Signing in failed.';
+            return new Response(`<!doctype html><meta charset="utf-8"><title>Sign-in failed</title><p>${escapeHtml(message)}</p><p><a href="/settings">Back to Settings</a></p>`, {
+              status: 400,
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            });
+          }
+        }
         if (path === '/api/settings') {
           if (req.method === 'GET') return json(await service.getSettings());
           if (req.method === 'PUT') return json(await service.saveSettings((await req.json()) as object));
           return json({ error: 'method not allowed' }, 405);
         }
-        if (path === '/api/games/recent' && req.method === 'GET') return json(await service.recentGames());
-        if (path === '/api/months' && req.method === 'GET') return json(await service.months());
+        const user = url.searchParams.get('user') ?? undefined;
+        if (path === '/api/games/recent' && req.method === 'GET') return json(await service.recentGames(user));
+        if (path === '/api/months' && req.method === 'GET') return json(await service.months(user));
         if (path === '/api/openings' && req.method === 'GET') {
           const res = json(await service.openingBook());
           res.headers.set('Cache-Control', 'max-age=3600');
           return res;
         }
+        if (opts.explorer && (path === '/api/explorer' || path === '/api/explorer/main-line') && req.method === 'GET') {
+          const fen = url.searchParams.get('fen') ?? '';
+          if (!safeFen(fen)) return json({ error: 'invalid position' }, 400);
+          return json(path === '/api/explorer' ? await opts.explorer.masters(fen) : { moves: await opts.explorer.mainLine(fen) });
+        }
+        if (path === '/api/openings/theory' && req.method === 'GET') {
+          const res = json(await service.openingTheory());
+          res.headers.set('Cache-Control', 'max-age=3600');
+          return res;
+        }
         const month = path.match(/^\/api\/games\/month\/(\d{4}-\d{2})$/);
-        if (month && req.method === 'GET') return json(await service.monthGames(month[1]!));
+        if (month && req.method === 'GET') return json(await service.monthGames(month[1]!, user));
         if (path === '/api/games/import' && req.method === 'POST') {
           const body = (await req.json().catch(() => ({}))) as { pgn?: string };
           return json(await service.importPgn(body.pgn ?? ''));
@@ -194,6 +302,10 @@ export function startServer(service: ReviewService, opts: ServeOptions = {}): { 
         }
         if (opts.saved && path.startsWith('/api/saved')) {
           const res = await savedRoute(opts.saved, req, path);
+          if (res) return res;
+        }
+        if (opts.players && path.startsWith('/api/player')) {
+          const res = await playersRoute(opts.players, req, path);
           if (res) return res;
         }
         if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);

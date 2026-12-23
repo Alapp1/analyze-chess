@@ -159,8 +159,8 @@ describe('AnalysisScheduler', () => {
     void scheduler.enqueue('b', B, 'background');
     await scheduler.idle();
     expect(seen).toEqual([
-      { state: 'running', priority: 'background', done: 3, total: 6 },
-      { state: 'queued', priority: 'background', done: 0, total: 4 },
+      { state: 'running', priority: 'background', phase: 'full', done: 3, total: 6 },
+      { state: 'queued', priority: 'background', phase: 'full', done: 0, total: 4 },
       2,
       ['a', 'b'],
     ]);

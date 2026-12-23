@@ -13,9 +13,9 @@ import { firstLegalUci, MemoryCache } from './helpers.ts';
 class ControlledEngine implements Engine {
   readonly id = 'controlled';
   calls: { fen: string; settings: EngineSettings; result?: 'finished' | 'stopped' }[] = [];
-  private pending: { fen: string; resolve: (e: PositionEval) => void; onInfo?: (e: PositionEval) => void; call: number } | null = null;
+  private pending: { fen: string; resolve: (e: PositionEval) => void; onInfo?: (e: PositionEval, nodes: number) => void; call: number } | null = null;
 
-  analyze(fen: string, settings: EngineSettings, onInfo?: (e: PositionEval) => void): Promise<PositionEval> {
+  analyze(fen: string, settings: EngineSettings, onInfo?: (e: PositionEval, nodes: number) => void): Promise<PositionEval> {
     if (this.pending) throw new Error('engine is busy: the scheduler must run one search at a time');
     this.calls.push({ fen, settings });
     return new Promise((resolve) => (this.pending = { fen, resolve, onInfo, call: this.calls.length - 1 }));
@@ -34,7 +34,7 @@ class ControlledEngine implements Engine {
     this.settle(20, 'finished');
   }
   info(depth: number) {
-    this.pending?.onInfo?.({ fen: this.pending.fen, lines: [{ moves: [firstLegalUci(this.pending.fen)], score: { cp: depth }, depth }] });
+    this.pending?.onInfo?.({ fen: this.pending.fen, lines: [{ moves: [firstLegalUci(this.pending.fen)], score: { cp: depth }, depth }] }, depth * 1000);
   }
   get busyWith(): string | null {
     return this.pending?.fen ?? null;

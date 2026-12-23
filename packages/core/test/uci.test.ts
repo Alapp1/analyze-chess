@@ -6,7 +6,7 @@ const info = (s: string) => `info ${s}`;
 describe('parseInfoLine', () => {
   test('parses depth, multipv, cp score and pv (white to move)', () => {
     const r = parseInfoLine(info('depth 18 seldepth 25 multipv 2 score cp 34 nodes 1000 nps 5 pv e2e4 e7e5 g1f3'), 'white');
-    expect(r).toEqual({ multipv: 2, line: { moves: ['e2e4', 'e7e5', 'g1f3'], score: { cp: 34 }, depth: 18 } });
+    expect(r).toEqual({ multipv: 2, line: { moves: ['e2e4', 'e7e5', 'g1f3'], score: { cp: 34 }, depth: 18 }, nodes: 1000 });
   });
 
   test('converts black-to-move scores to White POV', () => {

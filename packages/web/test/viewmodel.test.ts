@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parseGame, type GameListItem, type LabeledMove } from '@app/core';
-import { fenAt, formatWhen, gameRow, labelCounts, lastMoveAt, moveComment, moveRows, statusText } from '../src/viewmodel.ts';
+import { fenAt, formatWhen, gameRow, labelCounts, lastMoveAt, moveComment, moveRows, progressText, statusText } from '../src/viewmodel.ts';
 
 const game = parseGame('1. e4 e5 2. Nf3 Nc6 3. Bb5 *');
 
@@ -98,6 +98,12 @@ describe('statusText', () => {
     expect(statusText({ state: 'none' })).toBe('');
     expect(statusText({ state: 'queued', done: 0, total: 0 })).toBe('Queued');
     expect(statusText({ state: 'running', done: 15, total: 60 })).toBe('Analyzing 25%');
+    expect(statusText({ state: 'running', done: 30, total: 60, phase: 'refining' })).toBe('Refining 50%');
+  });
+  test('the review progress bar says when a quick review is showing', () => {
+    expect(progressText({ done: 12, total: 60, phase: 'quick' })).toBe('Analyzing 12/60');
+    expect(progressText({ done: 12, total: 60, phase: 'refining' })).toBe('Quick review shown · refining 12/60');
+    expect(progressText({ done: 0, total: 0 })).toBe('Analyzing 0/…');
   });
 });
 

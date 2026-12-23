@@ -4,6 +4,7 @@ import { Nav } from '../components/Nav.tsx';
 import { PuzzleBoard, usePuzzle } from '../components/PuzzleBoard.tsx';
 import { filterableThemes, puzzlePrompt, ratingDelta, themeName } from '../puzzle-viewmodel.ts';
 import { Link } from '../router.tsx';
+import { puzzleRecordText } from '../viewmodel.ts';
 import { usePuzzleService } from '../service.ts';
 
 /**
@@ -105,9 +106,7 @@ export function Puzzles({ reviewId }: { reviewId?: string }) {
                 {delta && <span className={`delta ${delta.startsWith('+') ? 'up' : delta.startsWith('−') ? 'down' : ''}`}>{delta}</span>}
               </div>
               {profile && (
-                <div className="muted small">
-                  {profile.solved} / {profile.attempts} solved
-                </div>
+                <div className="muted small">{puzzleRecordText(profile)}</div>
               )}
             </div>
           )}

@@ -1,9 +1,18 @@
 // ReviewService and PuzzleService over HTTP + WebSocket. The rest of the UI only sees the interfaces.
 import type {
+  ExplorerResult,
+  ExplorerService,
+  Feed,
+  FollowedPlayer,
+  FollowingEntry,
   GameListItem,
+  OpponentStat,
+  PlayerProfile,
+  PlayersService,
   GameView,
   LiveListener,
   OpeningEntry,
+  OpeningTheoryData,
   PositionEval,
   Puzzle,
   PuzzleMode,
@@ -17,6 +26,8 @@ import type {
   SavedInput,
   SavedItem,
   SavedService,
+  Session,
+  SessionService,
   Settings,
 } from '@app/core';
 
@@ -28,6 +39,8 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+const userQuery = (username?: string) => (username ? `?user=${encodeURIComponent(username)}` : '');
 
 export class HttpReviewService implements ReviewService {
   private listeners = new Set<(e: ReviewEvent) => void>();
@@ -54,16 +67,16 @@ export class HttpReviewService implements ReviewService {
     return this.request('/api/settings', { method: 'PUT', body: JSON.stringify(settings) });
   }
 
-  recentGames(): Promise<GameListItem[]> {
-    return this.request('/api/games/recent');
+  recentGames(username?: string): Promise<GameListItem[]> {
+    return this.request(`/api/games/recent${userQuery(username)}`);
   }
 
-  months(): Promise<string[]> {
-    return this.request('/api/months');
+  months(username?: string): Promise<string[]> {
+    return this.request(`/api/months${userQuery(username)}`);
   }
 
-  monthGames(month: string): Promise<GameListItem[]> {
-    return this.request(`/api/games/month/${encodeURIComponent(month)}`);
+  monthGames(month: string, username?: string): Promise<GameListItem[]> {
+    return this.request(`/api/games/month/${encodeURIComponent(month)}${userQuery(username)}`);
   }
 
   importPgn(pgn: string): Promise<{ id: string }> {
@@ -92,6 +105,10 @@ export class HttpReviewService implements ReviewService {
 
   openingBook(): Promise<OpeningEntry[]> {
     return this.request('/api/openings');
+  }
+
+  openingTheory(): Promise<OpeningTheoryData> {
+    return this.request('/api/openings/theory');
   }
 
   openGame(id: string): Promise<GameView> {
@@ -200,5 +217,102 @@ export class HttpSavedService implements SavedService {
   }
   async deleteSaved(id: string) {
     await this.request(`/api/saved/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+}
+
+export class HttpPlayersService implements PlayersService {
+  constructor(private base = '') {}
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(this.base + path, init);
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new ApiError(body.error ?? `request failed (${res.status})`, res.status);
+    return body as T;
+  }
+
+  profile(username: string) {
+    return this.request<PlayerProfile>(`/api/player/${encodeURIComponent(username)}`);
+  }
+  following() {
+    return this.request<FollowingEntry[]>('/api/players/following');
+  }
+  followedNames() {
+    return this.request<string[]>('/api/players/followed-names');
+  }
+  follow(username: string) {
+    return this.request<FollowedPlayer>(`/api/players/following/${encodeURIComponent(username)}`, { method: 'PUT' });
+  }
+  async unfollow(username: string) {
+    await this.request(`/api/players/following/${encodeURIComponent(username)}`, { method: 'DELETE' });
+  }
+  feed() {
+    return this.request<Feed>('/api/players/feed');
+  }
+  async markFeedSeen() {
+    await this.request('/api/players/feed/seen', { method: 'POST' });
+  }
+  recentOpponents() {
+    return this.request<OpponentStat[]>('/api/players/opponents');
+  }
+  headToHead(username: string) {
+    return this.request<GameListItem[]>(`/api/player/${encodeURIComponent(username)}/head-to-head`);
+  }
+}
+
+export class HttpSessionService implements SessionService {
+  constructor(private base = '') {}
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(this.base + path, init);
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new ApiError(body.error ?? `request failed (${res.status})`, res.status);
+    return body as T;
+  }
+
+  session() {
+    return this.request<Session>('/api/session');
+  }
+  continueAsGuest() {
+    return this.request<Session>('/api/session/guest', { method: 'POST' });
+  }
+  signIn(returnTo: string) {
+    return this.request<{ url: string }>('/api/session/sign-in', { method: 'POST', body: JSON.stringify({ returnTo }) });
+  }
+  signOut() {
+    return this.request<Session>('/api/session/sign-out', { method: 'POST' });
+  }
+  syncNow() {
+    return this.request<Session>('/api/session/sync', { method: 'POST' });
+  }
+  importGuestData() {
+    return this.request<Session>('/api/session/import-guest', { method: 'POST' });
+  }
+}
+
+export class HttpExplorerService implements ExplorerService {
+  private cache = new Map<string, Promise<ExplorerResult>>();
+  constructor(private base = '') {}
+
+  private async request<T>(path: string): Promise<T> {
+    const res = await fetch(this.base + path);
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new ApiError(body.error ?? `request failed (${res.status})`, res.status);
+    return body as T;
+  }
+
+  /** Remembered per position for the page's lifetime (failures aren't). */
+  masters(fen: string): Promise<ExplorerResult> {
+    const key = fen.split(' ').slice(0, 4).join(' ');
+    let p = this.cache.get(key);
+    if (!p) {
+      p = this.request<ExplorerResult>(`/api/explorer?fen=${encodeURIComponent(fen)}`);
+      this.cache.set(key, p);
+      p.catch(() => this.cache.delete(key));
+    }
+    return p;
+  }
+
+  async mainLine(fen: string): Promise<string[]> {
+    return (await this.request<{ moves: string[] }>(`/api/explorer/main-line?fen=${encodeURIComponent(fen)}`)).moves;
   }
 }

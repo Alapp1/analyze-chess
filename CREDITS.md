@@ -16,6 +16,10 @@ This project is not affiliated with, endorsed by, or sponsored by Chess.com. "Ch
 | [React](https://react.dev/) | UI framework | MIT |
 | [Bun](https://bun.sh/) | Runtime, server, tests | MIT |
 | [Vite](https://vite.dev/) | Web build | MIT |
+| [Better Auth](https://www.better-auth.com/) | Accounts: email and password, Google sign-in, two-factor, passkeys (sync service) | MIT |
+| [SimpleWebAuthn](https://simplewebauthn.dev/) | Passkeys (WebAuthn), used by Better Auth | MIT |
+| [Kysely](https://kysely.dev/) | SQL query builder, used by Better Auth | MIT |
+| [uqr](https://github.com/unjs/uqr) | QR codes for setting up two-factor authentication | MIT |
 
 ## Artwork
 
@@ -25,5 +29,6 @@ This project is not affiliated with, endorsed by, or sponsored by Chess.com. "Ch
 ## Data
 
 - Puzzles: the [Lichess puzzle database](https://database.lichess.org/#puzzles). CC0.
-- Opening names and book positions: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings). CC0.
+- Opening names, book positions and named lines: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings). CC0.
+- Opening explorer: the [Lichess opening explorer](https://lichess.org/analysis#explorer) Masters database (over-the-board master games), queried live through the [Lichess API](https://lichess.org/api#tag/Opening-Explorer). Results are cached locally.
 - Win-probability and accuracy formulas follow [Lichess's published method](https://lichess.org/page/accuracy).

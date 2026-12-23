@@ -1,5 +1,5 @@
 import { chessgroundDests } from 'chessops/compat';
-import { makeSan } from 'chessops/san';
+import { makeSan, parseSan } from 'chessops/san';
 import { fenOf, parseLegalUci, positionFromFen, standardUci } from './pgn.ts';
 
 export interface PlayedMove {
@@ -25,6 +25,21 @@ export function playLine(fen: string, ucis: string[]): PlayedMove[] {
   let cur = fen;
   for (const uci of ucis) {
     const m = playUci(cur, uci);
+    out.push(m);
+    cur = m.fenAfter;
+  }
+  return out;
+}
+
+/** Plays moves given in SAN (e.g. ["e4", "e5", "Nf3"]) from `fen`. Throws on the first illegal or ambiguous move. */
+export function playSan(fen: string, sans: string[]): PlayedMove[] {
+  const out: PlayedMove[] = [];
+  let cur = fen;
+  for (const san of sans) {
+    const pos = positionFromFen(cur);
+    const move = parseSan(pos, san);
+    if (!move) throw new Error(`illegal move ${san}`);
+    const m = playUci(cur, standardUci(pos, move));
     out.push(m);
     cur = m.fenAfter;
   }

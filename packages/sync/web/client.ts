@@ -1,0 +1,22 @@
+import { passkeyClient } from '@better-auth/passkey/client';
+import { twoFactorClient } from 'better-auth/client/plugins';
+import { createAuthClient } from 'better-auth/react';
+
+/** Better Auth's browser client for this service (same origin). */
+export const authClient = createAuthClient({
+  plugins: [twoFactorClient(), passkeyClient()],
+});
+
+export interface ServiceConfig {
+  google: boolean;
+}
+
+export async function getConfig(): Promise<ServiceConfig> {
+  const res = await fetch('/api/config');
+  return res.ok ? ((await res.json()) as ServiceConfig) : { google: false };
+}
+
+/** Error text from a Better Auth result. */
+export function errorText(error: { message?: string; status?: number } | null | undefined, fallback = 'Something went wrong.'): string {
+  return error?.message || fallback;
+}

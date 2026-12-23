@@ -16,6 +16,12 @@ import {
   type LabeledMove,
   type Outcome,
   type ParsedGame,
+  type GameSummary,
+  type OpponentStat,
+  type PlayerProfile,
+  type PuzzleProfile,
+  type GuestData,
+  type SyncStatus,
 } from '@app/core';
 
 /** `glyph` is the text symbol; render symbols with <LabelGlyph>, which draws "excellent" and "book" as icons. */
@@ -125,7 +131,7 @@ export function statusText(a: AnalysisState): string {
     case 'queued':
       return 'Queued';
     case 'running':
-      return a.total ? `Analyzing ${Math.round((a.done / a.total) * 100)}%` : 'Analyzing';
+      return a.total ? `${a.phase === 'refining' ? 'Refining' : 'Analyzing'} ${Math.round((a.done / a.total) * 100)}%` : 'Analyzing';
     case 'done':
       return '';
     case 'error':
@@ -183,6 +189,20 @@ export function evalText(ev: PositionEval | undefined): string {
   if (ev.terminal) return '½-½';
   const best = ev.lines[0];
   return best ? formatScore(best.score) : '';
+}
+
+/**
+ * The eval as it fits on the 22px bar: no sign (the side shows who's ahead), one decimal under
+ * 10 pawns, whole pawns above: "0.3", "12", "M4", "1-0".
+ */
+export function evalBarText(ev: PositionEval | undefined): string {
+  if (!ev) return '';
+  if (ev.terminal) return evalText(ev);
+  const best = ev.lines[0];
+  if (!best) return '';
+  if ('mate' in best.score) return `M${Math.abs(best.score.mate)}`;
+  const p = Math.abs(best.score.cp) / 100;
+  return p < 9.95 ? p.toFixed(1) : String(Math.min(99, Math.round(p)));
 }
 
 export interface EngineLineView {
@@ -344,4 +364,238 @@ export function bestLineBefore(game: ParsedGame, positions: (PositionEval | unde
     }
   }
   return out;
+}
+
+// ---------- Players ----------
+
+/** Review link; `as` opens it from that player's side (for someone else's games). */
+export function gameHref(id: string, as: string | null = null): string {
+  return `/game/${encodeURIComponent(id)}${as ? `?as=${encodeURIComponent(as)}` : ''}`;
+}
+
+export function playerHref(username: string): string {
+  return `/player/${encodeURIComponent(username)}`;
+}
+
+/** "3W 1D 2L" */
+export function recordText(s: Pick<OpponentStat, 'wins' | 'draws' | 'losses'>): string {
+  return `${s.wins}W ${s.draws}D ${s.losses}L`;
+}
+
+/** Puts `username` first in a recent-searches list: no duplicates (any case), at most `max`. */
+export function addRecentSearch(list: string[], username: string, max = 8): string[] {
+  const u = username.trim();
+  return [u, ...list.filter((x) => x.toLowerCase() !== u.toLowerCase())].slice(0, max);
+}
+
+/** Usernames from several sources (in priority order) that start with `query`, no duplicates. */
+export function searchSuggestions(query: string, sources: string[][], max = 8): string[] {
+  const q = query.trim().toLowerCase();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const list of sources)
+    for (const name of list) {
+      const key = name.toLowerCase();
+      if (seen.has(key) || !key.startsWith(q)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+  return out.slice(0, max);
+}
+
+/** Which of the followed players a feed game is about (the first who played in it), or White if none. */
+export function feedPlayer(summary: GameSummary, followed: string[]): string {
+  for (const f of followed) if (colorOf(summary, f)) return f;
+  return summary.white.username;
+}
+
+const RATING_ORDER = ['rapid', 'blitz', 'bullet', 'daily'] as const;
+
+/** Ratings that exist, in a fixed order. */
+export function profileRatings(p: PlayerProfile): { timeClass: string; rating: number }[] {
+  return RATING_ORDER.flatMap((tc) => (p.ratings[tc] !== undefined ? [{ timeClass: tc, rating: p.ratings[tc]! }] : []));
+}
+
+/** "Joined Mar 2019" */
+export function joinedText(ms: number | undefined): string {
+  if (!ms) return '';
+  return `Joined ${new Date(ms).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+}
+
+// ---------- Board arrows ----------
+
+/** True for a knight-shaped jump (one square one way, two the other). */
+export function isKnightJump(from: string, to: string): boolean {
+  const dx = Math.abs(from.charCodeAt(0) - to.charCodeAt(0));
+  const dy = Math.abs(Number(from[1]) - Number(to[1]));
+  return (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
+}
+
+/** Center of a square in board units (0..8, top-left origin) as seen from `orientation`. */
+export function squareCenter(square: string, orientation: Color): [number, number] {
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]) - 1;
+  return orientation === 'white' ? [file + 0.5, 7.5 - rank] : [7.5 - file, rank + 0.5];
+}
+
+/**
+ * The L of a knight arrow: the two-square leg first, then the one-square leg, like chess.com.
+ * Returns [start, corner, tip] in board units.
+ */
+export type Point = [number, number];
+
+export function knightArrowPoints(from: string, to: string, orientation: Color): [Point, Point, Point] {
+  const [fx, fy] = squareCenter(from, orientation);
+  const [tx, ty] = squareCenter(to, orientation);
+  const corner: Point = Math.abs(tx - fx) === 2 ? [tx, fy] : [fx, ty];
+  return [[fx, fy], corner, [tx, ty]];
+}
+
+// ---------- Puzzles ----------
+
+const pct = (a: number, b: number) => `${Math.round((100 * a) / b)}%`;
+
+/** "2 of 3 rated solved (67%) · Rush: 31 of 34". Rush puzzles count here but never change the rating. */
+export function puzzleRecordText(p: Pick<PuzzleProfile, 'attempts' | 'solved' | 'rushAttempts' | 'rushSolved'>): string {
+  const parts: string[] = [];
+  parts.push(p.attempts ? `${p.solved} of ${p.attempts} rated solved (${pct(p.solved, p.attempts)})` : 'No rated puzzles yet');
+  if (p.rushAttempts) parts.push(`Rush: ${p.rushSolved} of ${p.rushAttempts}`);
+  return parts.join(' · ');
+}
+
+// ---------- Explore move table ----------
+
+export interface LineCell {
+  san: string;
+  /** Cursor value that shows the position after this move. */
+  cursor: number;
+}
+
+export interface LineRow {
+  number: number;
+  white?: LineCell;
+  black?: LineCell;
+}
+
+/** A line as numbered rows (like the review's move list). A line starting with Black gets an empty White cell. */
+export function lineRows(line: PlayedMove[]): LineRow[] {
+  const rows: LineRow[] = [];
+  line.forEach((m, i) => {
+    const [, turn, , , , full] = m.fenBefore.split(' ');
+    const number = Number(full);
+    const cell = { san: m.san, cursor: i + 1 };
+    if (turn === 'w') rows.push({ number, white: cell });
+    else {
+      const last = rows.at(-1);
+      if (last && last.number === number && !last.black) last.black = cell;
+      else rows.push({ number, black: cell });
+    }
+  });
+  return rows;
+}
+
+/** True if `line` begins with these SAN moves (e.g. the opening it was loaded from). */
+export function lineStartsWith(line: PlayedMove[], sans: string[]): boolean {
+  return sans.length > 0 && line.length >= sans.length && sans.every((san, i) => line[i]!.san === san);
+}
+
+// ---------- Explorer ----------
+
+/** "627k", "1.4M", "312". */
+export function formatGames(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
+  if (n >= 10_000) return `${Math.round(n / 1000)}k`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
+/** White / draw / black shares in whole percent, summing to 100 (largest-remainder rounding). */
+export function resultShares(r: { white: number; draws: number; black: number }): [number, number, number] {
+  const total = r.white + r.draws + r.black;
+  if (total === 0) return [0, 0, 0];
+  const raw = [r.white, r.draws, r.black].map((x) => (100 * x) / total);
+  const floor = raw.map(Math.floor);
+  let left = 100 - floor.reduce((a, b) => a + b, 0);
+  const order = raw.map((x, i) => [x - floor[i]!, i] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) if (left-- > 0) floor[i]!++;
+  return floor as [number, number, number];
+}
+
+// ---------- Avatars ----------
+
+const AVATAR_COLORS = ['#5b8a3c', '#3c6e8a', '#8a5b3c', '#6e3c8a', '#8a3c5b', '#3c8a7a', '#8a7a3c', '#4a5a8a'];
+
+/** A stable color for a name (same name, same color, any case). */
+export function avatarColor(name: string): string {
+  let h = 0;
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+}
+
+/** The first letter or digit, uppercased ("?" if none). */
+export function avatarInitial(name: string): string {
+  return name.match(/[A-Za-z0-9]/)?.[0]?.toUpperCase() ?? '?';
+}
+
+/** Result words for a player's outcome. */
+export const OUTCOME_TEXT = { win: 'Win', loss: 'Loss', draw: 'Draw' } as const;
+
+/**
+ * One player's accuracy for a list row: ours once analyzed, else chess.com's (when the game was
+ * reviewed there), else the analysis status ("queued", "analyzing 40%").
+ */
+export function playerAccuracy(item: GameListItem, color: Color): { text: string; source: 'ours' | 'chesscom' | 'status' } {
+  if (item.analysis.state === 'done') return { text: formatAccuracy(item.analysis.accuracy[color]), source: 'ours' };
+  if (item.summary.sourceAccuracy) return { text: formatAccuracy(item.summary.sourceAccuracy[color]), source: 'chesscom' };
+  return { text: statusText(item.analysis), source: 'status' };
+}
+
+// ---------- Account ----------
+
+/** "just now", "5 min ago", else "today 3:04 PM" / "yesterday …" / a date. */
+export function agoText(t: number, now: number): string {
+  const s = Math.max(0, now - t) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  return formatWhen(t, now).replace(/^Today/, 'today').replace(/^Yesterday/, 'yesterday');
+}
+
+/** "Synced 2 min ago · 3 changes waiting", "Syncing…", the error, or "Signed out: sign in again". */
+export function syncStatusText(s: SyncStatus, now: number): string {
+  switch (s.state) {
+    case 'off':
+      return 'Not syncing.';
+    case 'signed-out':
+      return 'This computer was signed out of the account. Sign in again to keep syncing.';
+    case 'syncing':
+      return 'Syncing…';
+    case 'idle':
+    case 'error': {
+      const when = s.lastSyncedAt ? `Synced ${agoText(s.lastSyncedAt, now)}` : 'Not synced yet';
+      const waiting = s.pending ? ` · ${s.pending} change${s.pending === 1 ? '' : 's'} waiting` : '';
+      return s.state === 'error' ? `${s.message} ${when}${waiting}.` : `${when}${waiting}.`;
+    }
+  }
+}
+
+/** "12 puzzles, 3 saved lines and 2 follows" */
+export function guestDataText(g: GuestData): string {
+  const parts = [
+    g.puzzles && `${g.puzzles} puzzle${g.puzzles === 1 ? '' : 's'}`,
+    g.rushRuns && `${g.rushRuns} Rush run${g.rushRuns === 1 ? '' : 's'}`,
+    g.saved && `${g.saved} saved item${g.saved === 1 ? '' : 's'}`,
+    g.follows && `${g.follows} follow${g.follows === 1 ? '' : 's'}`,
+  ].filter(Boolean) as string[];
+  return parts.length <= 1 ? (parts[0] ?? 'nothing') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+}
+
+/** Tooltip for an opening name: the full name, with its ECO code (an Encyclopaedia of Chess Openings index) for reference. */
+export function openingTitle(opening: { eco: string; name: string }): string {
+  return opening.eco ? `${opening.name} · ECO ${opening.eco}` : opening.name;
+}
+
+/** Text for the review's progress bar: the quick pass, then the full analysis refining it. */
+export function progressText(p: { done: number; total: number; phase?: 'quick' | 'full' | 'refining' }): string {
+  const count = `${p.done}/${p.total || '…'}`;
+  return p.phase === 'refining' ? `Quick review shown · refining ${count}` : `Analyzing ${count}`;
 }

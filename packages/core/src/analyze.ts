@@ -1,7 +1,7 @@
 import { gameAccuracy } from './accuracy.ts';
 import { DEFAULT_LABEL_CONFIG, labelMoves, type LabelConfig, type LabeledMove } from './labels.ts';
 import { positionFromFen, type ParsedGame } from './pgn.ts';
-import type { AnalysisCache, Engine, EngineSettings, PositionEval, Terminal } from './ports.ts';
+import type { AnalysisCache, EasyRules, Engine, EngineSettings, PositionEval, Score, Terminal } from './ports.ts';
 import { positionExpectedPoints } from './winprob.ts';
 
 /** Bump when labeling or accuracy logic changes, so cached game results are recomputed. */
@@ -18,6 +18,8 @@ export interface GameAnalysis {
   positions: PositionEval[];
   moves: LabeledMove[];
   accuracy: { white: number | null; black: number | null };
+  /** Set on the quick first pass shown while the full analysis runs; never cached as a game result. */
+  provisional?: true;
 }
 
 export interface AnalyzeDeps {
@@ -47,8 +49,74 @@ export function hashString(s: string): string {
 }
 
 export function settingsKey(engineId: string, s: EngineSettings): string {
-  return `${engineId}|nodes=${s.nodes}|multipv=${s.multiPv}`;
+  const easy = s.easy ? `|easy=${s.easy.nodes}/${s.easy.stopAfter}/${s.easy.stableCp}${s.easy.mode === 'restart' ? '/restart' : ''}` : '';
+  return `${engineId}|nodes=${s.nodes}|multipv=${s.multiPv}${easy}`;
 }
+
+/**
+ * Easy-position rules for a full budget of `nodes`, measured on real games against uniform 4M
+ * analyses (2026-12-23, see PLAN.md 1.6b): book and single-move positions get a quarter of the
+ * budget; other positions first get a search of exactly half the budget, kept when its best move
+ * and score (±15 cp) have held since a quarter, else searched again with the full budget. About
+ * 68% of the time of a uniform analysis; the labels, accuracy and evals it changes are inside the
+ * variation between two identical 4M runs (Stockfish with several threads isn't deterministic).
+ */
+export function easyRulesFor(nodes: number): EasyRules {
+  return { nodes: Math.round(nodes / 4), stopAfter: Math.round(nodes / 2), stableCp: 15, mode: 'restart' };
+}
+
+/** The same settings without the easy-position rules: results under these are at least as good. */
+export function uniformSettings(s: EngineSettings): EngineSettings {
+  return { nodes: s.nodes, multiPv: s.multiPv };
+}
+
+/**
+ * Node budget for position `index` of `game` (0 = the start): the easy budget for positions in the
+ * opening book (before a book move; their evaluation only feeds accuracy, the move is labeled Book
+ * anyway) and positions with a single legal move, else the full budget.
+ */
+export function analysisBudget(game: ParsedGame, index: number, isBook: (fen: string) => boolean, s: EngineSettings): number {
+  if (!s.easy) return s.nodes;
+  const next = game.moves[index];
+  if (next?.legalMoves === 1) return Math.min(s.nodes, s.easy.nodes);
+  // Position `index` comes before move `index`; it's easy while every move up to that one is book.
+  for (let i = 0; i <= index; i++) {
+    const m = game.moves[i];
+    if (!m || !isBook(m.fenAfter)) return s.nodes;
+  }
+  return Math.min(s.nodes, s.easy.nodes);
+}
+
+/**
+ * Decides when a search on an ordinary position can stop early: once it has used
+ * `rules.stopAfter` nodes, if its best move and score haven't changed (beyond `stableCp`) since
+ * half that. Feed it every partial result; it answers whether to stop now.
+ */
+export class EarlyStop {
+  private earlier: PositionEval | null = null;
+  private decided = false;
+  constructor(private rules: EasyRules) {}
+
+  update(partial: PositionEval, nodes: number): boolean {
+    if (this.decided || partial.lines.length === 0) return false;
+    if (!this.earlier) {
+      if (nodes >= this.rules.stopAfter / 2) this.earlier = partial;
+      return false;
+    }
+    if (nodes < this.rules.stopAfter) return false;
+    this.decided = true; // one check only; otherwise the search runs its full budget
+    return settledBetween(this.earlier, partial, this.rules);
+  }
+}
+
+/** Whether a search has settled between two results: same best move, score within `stableCp`. */
+export function settledBetween(earlier: PositionEval, later: PositionEval, rules: EasyRules): boolean {
+  const [a, b] = [earlier.lines[0], later.lines[0]];
+  if (!a || !b) return false;
+  return a.moves[0] === b.moves[0] && Math.abs(scoreCp(a.score) - scoreCp(b.score)) <= rules.stableCp;
+}
+
+const scoreCp = (s: Score) => ('mate' in s ? (s.mate > 0 ? 100_000 - s.mate : -100_000 - s.mate) : s.cp);
 
 export function gameKey(game: ParsedGame): string {
   return hashString(game.startFen + '|' + game.moves.map((m) => m.uci).join(' '));

@@ -4,7 +4,7 @@ import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { createElement, useEffect, useMemo, useRef, useState } from 'react';
-import { LABEL_META } from '../viewmodel.ts';
+import { isKnightJump, knightArrowPoints, LABEL_META, type Point } from '../viewmodel.ts';
 import { LabelGlyph } from './LabelGlyph.tsx';
 
 /** An arrow from → to, or a circle on `from` when `to` is omitted. */
@@ -30,6 +30,29 @@ interface Props {
   arrows?: Arrow[];
   /** Called with a UCI move when the user moves a piece. Promotions ask which piece first. */
   onMove?: (uci: string) => void;
+}
+
+/** chessground's brush colors, so the knight arrows we draw match its straight ones. */
+const BRUSH_COLORS: Record<Arrow['brush'], string> = { green: '#15781B', blue: '#003088', red: '#882020', yellow: '#e68f00' };
+
+/** An L-shaped arrow for a knight move (chessground only draws straight ones). Board units: 0..8. */
+function KnightArrow({ arrow, orientation }: { arrow: Arrow & { to: string }; orientation: Color }) {
+  const [start, corner, tip] = knightArrowPoints(arrow.from, arrow.to, orientation);
+  const head = 0.42; // arrowhead length
+  const half = 0.26; // half its width
+  const dx = Math.sign(tip[0] - corner[0]);
+  const dy = Math.sign(tip[1] - corner[1]);
+  const base: Point = [tip[0] - dx * head, tip[1] - dy * head];
+  const color = BRUSH_COLORS[arrow.brush];
+  return (
+    <g opacity={0.8}>
+      <polyline points={[start, corner, base].map((p) => p.join(',')).join(' ')} fill="none" stroke={color} strokeWidth={0.16} strokeLinejoin="miter" />
+      <polygon
+        points={([tip, [base[0] - dy * half, base[1] + dx * half], [base[0] + dy * half, base[1] - dx * half]] as Point[]).map((p) => p.join(',')).join(' ')}
+        fill={color}
+      />
+    </g>
+  );
 }
 
 /** Position of a square as percentages of the board, for overlays. */
@@ -86,7 +109,9 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
   }, [fen, orientation, lastMove?.[0], lastMove?.[1], dests, turn, !!onMove]);
 
   useEffect(() => {
-    const shapes: DrawShape[] = arrows.map((a) => ({ orig: a.from as Key, dest: a.to as Key | undefined, brush: a.brush }));
+    const shapes: DrawShape[] = arrows
+      .filter((a) => !(a.to && isKnightJump(a.from, a.to)))
+      .map((a) => ({ orig: a.from as Key, dest: a.to as Key | undefined, brush: a.brush }));
     cg.current?.setAutoShapes(shapes);
   }, [arrowKey]);
 
@@ -97,11 +122,19 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
     else cg.current?.set({ fen: fenRef.current }); // cancelled: put the pawn back
   };
 
+  const knightArrows = arrows.filter((a): a is Arrow & { to: string } => !!a.to && isKnightJump(a.from, a.to));
   const badge = label && lastMove ? { ...squarePercent(lastMove[1], orientation), meta: LABEL_META[label] } : null;
 
   return (
     <div className="board-wrap">
       <div ref={el} className="board" />
+      {knightArrows.length > 0 && (
+        <svg className="board-arrows" viewBox="0 0 8 8" aria-hidden="true">
+          {knightArrows.map((a) => (
+            <KnightArrow key={a.from + a.to + a.brush} arrow={a} orientation={orientation} />
+          ))}
+        </svg>
+      )}
       {badge && (
         <div
           className="board-badge"

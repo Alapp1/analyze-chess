@@ -1,6 +1,6 @@
 import { APP_NAME } from '@app/core';
 import { describe, expect, test } from 'bun:test';
-import { ChessComError, ChessComSource, FRESH_MS, monthMayChange, toSummary } from '../src/chesscom.ts';
+import { ChessComError, ChessComSource, FRESH_MS, monthMayChange, toProfile, toSummary } from '../src/chesscom.ts';
 import { HttpCache, openDb } from '../src/db.ts';
 import { ARCHIVES, ccGame, fakeFetch, MONTH } from './fixtures.ts';
 
@@ -143,4 +143,66 @@ describe('toSummary', () => {
     expect(toSummary(g)!.id).toBe(g.url.split('/').pop()!);
   });
   test('skips variants', () => expect(toSummary(ccGame({ end: t(1), rules: 'crazyhouse' }))).toBeNull());
+});
+
+describe('profiles', () => {
+  const P = 'https://api.chess.com/pub/player/hikaru';
+  const profileJson = {
+    username: 'hikaru', // the API lowercases it
+    name: 'Hikaru Nakamura',
+    title: 'GM',
+    avatar: 'https://images.chesscomfiles.com/x.png',
+    country: 'https://api.chess.com/pub/country/US',
+    joined: 1389043258,
+    url: 'https://www.chess.com/member/Hikaru',
+  };
+  const stats = { chess_blitz: { last: { rating: 3300 } }, chess_bullet: { last: { rating: 3250 } }, tactics: { highest: { rating: 3000 } } };
+
+  test('toProfile maps fields, the spelling from the URL, the country code and ratings', () => {
+    expect(toProfile(profileJson, stats)).toEqual({
+      username: 'Hikaru',
+      name: 'Hikaru Nakamura',
+      title: 'GM',
+      avatar: profileJson.avatar,
+      country: 'US',
+      joined: 1389043258000,
+      url: profileJson.url,
+      ratings: { blitz: 3300, bullet: 3250 },
+    });
+    expect(toProfile({ username: 'x1', url: 'u' }, {})).toEqual({ username: 'x1', url: 'u', ratings: {} });
+  });
+
+  test('profile fetches the profile and stats (lowercased URL); unknown players are 404', async () => {
+    const { src, requests } = source({ [P]: profileJson, [`${P}/stats`]: stats });
+    expect((await src.profile('HIKARU')).ratings.blitz).toBe(3300);
+    expect(requests.map((r) => r.url)).toEqual([P, `${P}/stats`]);
+    expect(src.profile('nobody')).rejects.toMatchObject({ status: 404 });
+  });
+
+  test('missing stats still give a profile', async () => {
+    const { src } = source({ [P]: profileJson });
+    expect((await src.profile('hikaru')).ratings).toEqual({});
+  });
+
+  test('requests go one at a time, and a queued duplicate is served from the cache', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const urls: string[] = [];
+    const cache = new HttpCache(openDb(':memory:'));
+    const src = new ChessComSource({
+      cache,
+      now: () => DEC_15,
+      fetch: async (url) => {
+        urls.push(url);
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await Bun.sleep(5);
+        active--;
+        return Response.json(url.endsWith('/stats') ? stats : profileJson);
+      },
+    });
+    await Promise.all([src.profile('hikaru'), src.profile('hikaru'), src.profile('hikaru')]);
+    expect(maxActive).toBe(1);
+    expect(urls).toEqual([P, `${P}/stats`]);
+  });
 });

@@ -11,16 +11,17 @@ Never run git or gh commands that change state. The user does all commits, stagi
 ## Project
 
 - `scope.md` defines what we're building, and `PLAN.md` the implementation and test plan. Read both before starting work, and keep `PLAN.md` updated when decisions change.
-- Bun monorepo: `packages/core` (pure TypeScript), `packages/server`, `packages/web`.
+- Bun monorepo: `packages/core` (pure TypeScript), `packages/server` (the local app), `packages/web`, `packages/sync` (the hosted accounts and sync service).
 - `core` must have no Bun/Node APIs and no I/O. Engine, storage and game source go through the interfaces in `core/src/ports.ts`. `web` never imports `server`.
 - Commands:
   - `bun test`: unit tests (fast, no Stockfish)
   - `bun run test:engine`: real-Stockfish tests (1 thread, for reproducibility)
   - `bun run typecheck`
   - `bun run build` then `bun run app`: build the web app and run it at http://localhost:4321
+  - `bun run sync`: the sync service and account pages at http://localhost:4400 (dev mailer prints emails to the console; set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` for Google sign-in). The local app finds it via `SYNC_URL` (default http://localhost:4400).
   - `bun run dev`: server plus Vite with hot reload at http://localhost:5173
   - `bun analyze <file.pgn> [--nodes 4e6] [--json]`: analyze a game
   - `bun run import-puzzles`: download and import the Lichess puzzle database into `.data/puzzles.db`
   - `bun run calibrate-accuracy [--analyze N]`: compare our accuracy with chess.com's on your games and search for the best-fitting formula settings
-  - `bun run build-book`: regenerate `packages/server/data/openings.json` (opening names and book positions) from the Lichess openings
+  - `bun run build-book`: regenerate `packages/server/data/openings.json` (opening names and book positions) and `theory.json` (every named line with its moves, and the theory moves per position) from the Lichess openings
 - Bump `ANALYSIS_VERSION` in `core/src/analyze.ts` whenever labeling or accuracy logic changes, so cached game results are recomputed.

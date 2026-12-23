@@ -1,9 +1,17 @@
 import {
   gameKey,
   gamePositions,
-  openingAt,
+  isValidUsername,
+  sameUser,
+  createChessComNamer,
+  foldOpeningText,
+  chessComOpeningPly,
+  type ChessComNamer,
+  type Opening,
   type OpeningBook,
   type OpeningEntry,
+  type OpeningTheoryData,
+  EMPTY_THEORY,
   parseGame,
   PgnParseError,
   type AnalysisCache,
@@ -33,13 +41,14 @@ export interface LocalReviewDeps {
   scheduler: AnalysisScheduler;
   cache: AnalysisCache;
   store: AppStore;
-  openings?: { book: OpeningBook; entries: OpeningEntry[] };
+  openings?: { book: OpeningBook; entries: OpeningEntry[]; theory?: OpeningTheoryData };
 }
 
 /** ReviewService running in-process on the local server. */
 export class LocalReviewService implements ReviewService {
   private parsed = new Map<string, ParsedGame>();
   private errors = new Map<string, string>();
+  private namer: ChessComNamer | null = null;
 
   constructor(private deps: LocalReviewDeps) {}
 
@@ -51,7 +60,7 @@ export class LocalReviewService implements ReviewService {
     const clean: Partial<Settings> = {};
     if (patch.username !== undefined) {
       const u = patch.username?.trim() ?? '';
-      if (u && !/^[A-Za-z0-9_-]{2,30}$/.test(u)) throw new BadRequestError('invalid chess.com username');
+      if (u && !isValidUsername(u)) throw new BadRequestError('invalid chess.com username');
       clean.username = u || null;
     }
     if (patch.preAnalyzeCount !== undefined) {
@@ -72,12 +81,12 @@ export class LocalReviewService implements ReviewService {
   }
 
   private async cachedAnalysis(game: ParsedGame): Promise<GameAnalysis | null> {
-    return (await this.deps.cache.getGame(this.deps.scheduler.keyFor(game))) as GameAnalysis | null;
+    return this.deps.scheduler.cachedGame(game);
   }
 
   private async stateOf(id: string, game: ParsedGame): Promise<AnalysisState> {
     const job = this.deps.scheduler.status(id);
-    if (job) return { state: job.state, done: job.done, total: job.total };
+    if (job) return { state: job.state, done: job.done, total: job.total, phase: job.phase };
     const error = this.errors.get(id);
     if (error) return { state: 'error', message: error };
     const cached = await this.cachedAnalysis(game);
@@ -91,25 +100,36 @@ export class LocalReviewService implements ReviewService {
     });
   }
 
-  async recentGames(): Promise<GameListItem[]> {
+  async recentGames(username?: string): Promise<GameListItem[]> {
     const settings = this.deps.store.getSettings();
-    if (!settings.username) throw new BadRequestError('no chess.com username set');
-    const summaries = await this.deps.source.recentGames(settings.username, RECENT_GAMES);
-    return this.toItems(summaries.slice(0, RECENT_GAMES), settings.preAnalyzeCount);
+    const user = this.userOrDefault(username);
+    const own = !!settings.username && sameUser(user, settings.username);
+    const summaries = await this.deps.source.recentGames(user, RECENT_GAMES);
+    return this.toItems(summaries.slice(0, RECENT_GAMES), own ? settings.preAnalyzeCount : 0);
   }
 
-  async months(): Promise<string[]> {
-    return this.deps.source.months(this.requireUsername());
+  async months(username?: string): Promise<string[]> {
+    return this.deps.source.months(this.userOrDefault(username));
   }
 
-  async monthGames(month: string): Promise<GameListItem[]> {
-    return this.toItems(await this.deps.source.monthGames(this.requireUsername(), month), 0);
+  async monthGames(month: string, username?: string): Promise<GameListItem[]> {
+    return this.toItems(await this.deps.source.monthGames(this.userOrDefault(username), month), 0);
   }
 
-  private requireUsername(): string {
-    const { username } = this.deps.store.getSettings();
-    if (!username) throw new BadRequestError('no chess.com username set');
-    return username;
+  /** A requested username (validated), or the settings user. */
+  private userOrDefault(username: string | undefined): string {
+    if (username !== undefined) {
+      if (!isValidUsername(username)) throw new BadRequestError('invalid chess.com username');
+      return username;
+    }
+    const { username: own } = this.deps.store.getSettings();
+    if (!own) throw new BadRequestError('no chess.com username set');
+    return own;
+  }
+
+  /** List items for game summaries (stored, with analysis states and openings); pre-analyzes the first `preAnalyze`. */
+  listItems(summaries: GameSummary[], preAnalyze = 0): Promise<GameListItem[]> {
+    return this.toItems(summaries, preAnalyze);
   }
 
   /** Stores summaries (so openGame can find them), adds analysis states, and pre-analyzes the first `preAnalyze`. */
@@ -130,7 +150,7 @@ export class LocalReviewService implements ReviewService {
         this.enqueue(summary.id, game, 'background');
         analysis = await this.stateOf(summary.id, game);
       }
-      items.push({ summary, analysis, opening: this.deps.openings ? openingAt(this.deps.openings.book, gamePositions(game)) : null });
+      items.push({ summary, analysis, opening: this.gameOpening(game) });
     }
     return items;
   }
@@ -139,16 +159,41 @@ export class LocalReviewService implements ReviewService {
     const summary = this.deps.store.getGame(id);
     if (!summary) throw new NotFoundError(`unknown game ${id}`);
     const game = this.parse(summary);
-    const analysis = await this.cachedAnalysis(game);
-    if (!analysis) this.enqueue(id, game, 'open');
+    const finished = await this.cachedAnalysis(game);
+    if (!finished) this.enqueue(id, game, 'open');
+    const analysis = finished ?? this.deps.scheduler.provisional(id);
     return {
       summary,
       game,
       analysis,
-      partial: analysis ? [] : this.deps.scheduler.partial(id),
-      partialPositions: analysis ? [] : this.deps.scheduler.partialPositions(id),
+      partial: finished ? [] : this.deps.scheduler.partial(id),
+      partialPositions: finished ? [] : this.deps.scheduler.partialPositions(id),
       status: await this.stateOf(id, game),
+      opening: this.gameOpening(game),
     };
+  }
+
+  /**
+   * The game's opening: chess.com's own name when the PGN carries one (with the ply it describes),
+   * else the most specific Lichess name it reached.
+   */
+  private gameOpening(game: ParsedGame): Opening | null {
+    const openings = this.deps.openings;
+    if (!openings) return null;
+    const fens = gamePositions(game);
+    let lichessPly = -1;
+    for (let i = fens.length - 1; i >= 0 && lichessPly < 0; i--) if (openings.book.opening(fens[i]!)) lichessPly = i;
+    const lichess = lichessPly >= 0 ? { ...openings.book.opening(fens[lichessPly]!)!, ply: lichessPly } : null;
+    if (openings.theory && game.headers.ECOUrl) {
+      this.namer ??= createChessComNamer(openings.theory.lines.map((l) => l[1]));
+      const named = this.namer(game.headers.ECOUrl, game.headers.ECO ?? lichess?.eco ?? '');
+      if (named) {
+        // Without moves in the name, its depth is only known when it's the same name Lichess gives.
+        const ply = chessComOpeningPly(named, game.moves.map((m) => m.san)) ?? (lichess && foldOpeningText(lichess.name) === foldOpeningText(named.name) ? lichess.ply : undefined);
+        return { eco: named.eco, name: named.name, ...(ply !== undefined && { ply }) };
+      }
+    }
+    return lichess;
   }
 
   async importPgn(pgn: string): Promise<{ id: string }> {
@@ -170,6 +215,10 @@ export class LocalReviewService implements ReviewService {
     return this.deps.openings?.entries ?? [];
   }
 
+  async openingTheory(): Promise<OpeningTheoryData> {
+    return this.deps.openings?.theory ?? EMPTY_THEORY;
+  }
+
   liveEval(fen: string, listener: LiveListener): () => void {
     return this.deps.scheduler.liveEval(fen, listener);
   }
@@ -180,7 +229,9 @@ export class LocalReviewService implements ReviewService {
         case 'queued':
           return listener({ type: 'status', gameId: e.gameId, status: { state: 'queued', done: 0, total: 0 } });
         case 'progress':
-          return listener({ type: 'progress', gameId: e.gameId, done: e.done, total: e.total, moves: e.moves, position: e.position });
+          return listener({ type: 'progress', gameId: e.gameId, phase: e.phase, index: e.index, done: e.done, total: e.total, moves: e.moves, position: e.position });
+        case 'provisional':
+          return listener({ type: 'provisional', gameId: e.gameId, analysis: e.analysis });
         case 'done':
           listener({ type: 'done', gameId: e.gameId, analysis: e.analysis });
           return listener({ type: 'status', gameId: e.gameId, status: { state: 'done', accuracy: e.analysis.accuracy } });

@@ -3,6 +3,7 @@ import { DEFAULT_GLICKO, glicko2Update } from '../src/glicko2.ts';
 import {
   playPuzzleMove,
   profileFromAttempts,
+  PUZZLE_START,
   puzzleFen,
   rateAttempt,
   remainingSolution,
@@ -111,11 +112,11 @@ describe('puzzle rating', () => {
 
   test('the profile is recomputed from the attempt log; rush attempts are unrated', () => {
     const log = [attempt(1, true), attempt(2, false, 'rush'), attempt(3, true, 'normal', 1700), attempt(4, false)];
-    let g = DEFAULT_GLICKO;
+    let g = PUZZLE_START;
     for (const a of [log[0]!, log[2]!, log[3]!]) g = rateAttempt(g, a);
     const p = profileFromAttempts(log);
     expect(p.rating).toBeCloseTo(g.rating, 9);
-    expect(p).toMatchObject({ attempts: 3, solved: 2 });
+    expect(p).toMatchObject({ attempts: 3, solved: 2, rushAttempts: 1, rushSolved: 0 });
   });
 
   test('log order does not matter: attempts are replayed by time (merge-safe)', () => {
@@ -129,7 +130,17 @@ describe('puzzle rating', () => {
   });
 
   test('a new player starts at 1500', () => {
-    expect(profileFromAttempts([])).toMatchObject({ rating: 1500, rd: 350, attempts: 0, solved: 0 });
+    expect(profileFromAttempts([])).toMatchObject({ rating: 1500, rd: 150, attempts: 0, solved: 0, rushAttempts: 0, rushSolved: 0 });
+  });
+
+  test('early results move the rating by tens of points, not hundreds', () => {
+    const miss = profileFromAttempts([attempt(1, false, 'normal', 1450)]);
+    expect(1500 - miss.rating).toBeGreaterThan(30);
+    expect(1500 - miss.rating).toBeLessThan(80);
+    const ten = Array.from({ length: 10 }, (_, i) => attempt(i, true, 'normal', 1500));
+    const before = profileFromAttempts(ten);
+    const after = profileFromAttempts([...ten, attempt(10, true, 'normal', 1600)]);
+    expect(after.rating - before.rating).toBeLessThan(30);
   });
 });
 

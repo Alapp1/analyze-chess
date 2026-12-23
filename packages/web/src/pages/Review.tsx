@@ -1,8 +1,9 @@
-import { colorOf, openingAt, type Color, type GameAnalysis, type GameView, type LabeledMove, type PositionEval } from '@app/core';
+import { colorOf, deepOpeningAt, type Color, type GameAnalysis, type GameView, type LabeledMove, type PositionEval } from '@app/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Board, type Arrow } from '../components/Board.tsx';
 import { EngineLines } from '../components/EngineLines.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { EvalGraph } from '../components/EvalGraph.tsx';
 import { LabelGlyph } from '../components/LabelGlyph.tsx';
 import { SaveDialog } from '../components/SaveDialog.tsx';
@@ -18,6 +19,7 @@ import {
   fenAt,
   gameTitle,
   lineText,
+  evalBarText,
   evalText,
   explorationMoveText,
   formatAccuracy,
@@ -27,6 +29,7 @@ import {
   lastMoveAt,
   moveComment,
   moveRows,
+  progressText,
   shownFen,
   stepExploration,
   whiteWin,
@@ -40,7 +43,7 @@ export function Review({ id, username }: { id: string; username: string }) {
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [labels, setLabels] = useState<LabeledMove[]>([]);
   const [positions, setPositions] = useState<(PositionEval | undefined)[]>([]);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; phase?: 'quick' | 'full' | 'refining' } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ply, setPly] = useState(0);
   const [exploration, setExploration] = useState<Exploration | null>(null);
@@ -67,7 +70,7 @@ export function Review({ id, username }: { id: string; username: string }) {
         // Saved items link back with ?ply=N to open the game at that move.
         const startPly = Number(new URLSearchParams(location.search).get('ply'));
         if (Number.isInteger(startPly) && startPly > 0) setPly(Math.min(startPly, v.game.moves.length));
-        if (v.status.state === 'queued' || v.status.state === 'running') setProgress({ done: v.status.done, total: v.status.total });
+        if (v.status.state === 'queued' || v.status.state === 'running') setProgress({ done: v.status.done, total: v.status.total, phase: v.status.phase });
         if (v.status.state === 'error') setError(v.status.message);
       },
       (err: unknown) => !cancelled && setError(err instanceof Error ? err.message : String(err)),
@@ -85,10 +88,15 @@ export function Review({ id, username }: { id: string; username: string }) {
           setLabels(e.moves);
           setPositions((prev) => {
             const next = prev.slice();
-            next[e.done - 1] = e.position;
+            next[e.index] = e.position;
             return next;
           });
-          setProgress({ done: e.done, total: e.total });
+          setProgress({ done: e.done, total: e.total, phase: e.phase });
+        } else if (e.type === 'provisional') {
+          setAnalysis(e.analysis);
+          setLabels(e.analysis.moves);
+          setPositions(e.analysis.positions);
+          setProgress((p) => ({ done: 0, total: p?.total ?? e.analysis.positions.length, phase: 'refining' }));
         } else if (e.type === 'done') {
           setAnalysis(e.analysis);
           setLabels(e.analysis.moves);
@@ -195,8 +203,13 @@ export function Review({ id, username }: { id: string; username: string }) {
 
   // Opening at the position on the board: the game up to here, plus any explored moves.
   const basePly = exploration ? exploration.basePly : ply;
-  const openingFens = [game.startFen, ...game.moves.slice(0, basePly).map((m) => m.fenAfter), ...(exploring ? exploration!.line.slice(0, exploration!.cursor).map((m) => m.fenAfter) : [])];
-  const opening = openingBook ? openingAt(openingBook, openingFens) : null;
+  const openingMoves = [...game.moves.slice(0, basePly), ...(exploring ? exploration!.line.slice(0, exploration!.cursor) : [])];
+  const followed = openingBook ? deepOpeningAt(openingBook, game.startFen, openingMoves) : null;
+  // chess.com's name for the game once the board reaches the position it describes (unless our
+  // book goes deeper there).
+  const source = view.opening;
+  const useSource = !exploring && source?.ply !== undefined && basePly >= source.ply && (followed?.ply ?? 0) <= source.ply;
+  const opening = useSource ? source : followed;
 
   // The engine's line behind the green arrow: what should have been played instead.
   const bestLine = !exploring && betterMoveArrow(current) ? bestLineBefore(game, positions, ply) : [];
@@ -239,7 +252,10 @@ export function Review({ id, username }: { id: string; username: string }) {
   return (
     <main className="review">
       <header className="topbar">
-        <Link to="/" className="button">
+        <Link to="/" className="button icon-button" title="Home" ariaLabel="Home">
+          <Icon name="home" />
+        </Link>
+        <Link to="/games" className="button">
           ← Games
         </Link>
         <span className="muted">
@@ -258,7 +274,7 @@ export function Review({ id, username }: { id: string; username: string }) {
         <section className="board-col">
           {player(oppColor)}
           <div className="board-row">
-            <EvalBar win={whiteWin(shownEval)} text={evalText(shownEval)} orientation={myColor} />
+            <EvalBar win={whiteWin(shownEval)} text={evalBarText(shownEval)} title={evalText(shownEval)} orientation={myColor} />
             <Board fen={fen} orientation={myColor} lastMove={lastMove} label={current?.label} arrows={arrows} onMove={onBoardMove} />
           </div>
           {player(myColor)}
@@ -294,11 +310,12 @@ export function Review({ id, username }: { id: string; username: string }) {
           </div>
 
           {progress && (
-            <div className="progress" title="Analysis progress">
+            <div
+              className="progress"
+              title={progress.phase === 'refining' ? 'A quick first pass is showing. The full analysis is running and may change a few labels and the accuracy slightly.' : 'Analysis progress'}
+            >
               <div style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
-              <span>
-                Analyzing {progress.done}/{progress.total || '…'}
-              </span>
+              <span>{progressText(progress)}</span>
             </div>
           )}
           {error && <p className="error">{error}</p>}

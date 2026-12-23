@@ -1,15 +1,18 @@
-import { INITIAL_FEN, normalizeSaved, playLine, sameContent, type PlayedMove, type SavedItem } from '@app/core';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { INITIAL_FEN, normalizeSaved, playLine, playSan, sameContent, type PlayedMove, type SavedItem } from '@app/core';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Board, type Arrow } from '../components/Board.tsx';
 import { EngineLines } from '../components/EngineLines.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
+import { ExplorerCard } from '../components/ExplorerCard.tsx';
 import { Nav } from '../components/Nav.tsx';
 import { OpeningName } from '../components/OpeningName.tsx';
+import { OpeningBrowser } from '../components/OpeningBrowser.tsx';
 import { SaveDialog } from '../components/SaveDialog.tsx';
-import { useLiveEval, useOpening } from '../hooks.ts';
+import { TheoryMoves } from '../components/TheoryMoves.tsx';
+import { useExplorer, useLiveEval, useOpening, useOpeningBook, useOpeningTheory } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
-import { useSavedService } from '../service.ts';
-import { defaultSavedName, evalText, explorationMoveText, lineAfterMove, lineText, whiteWin } from '../viewmodel.ts';
+import { useExplorerService, useSavedService } from '../service.ts';
+import { defaultSavedName, evalBarText, evalText, lineAfterMove, lineRows, lineStartsWith, lineText, whiteWin } from '../viewmodel.ts';
 
 /** A saved position or line, opened for study. */
 export function Study({ id }: { id: string }) {
@@ -38,14 +41,19 @@ export function Study({ id }: { id: string }) {
 
 /** A free board from the starting position (or a pasted FEN), with the engine. */
 export function Explore() {
-  return <Workbench item={null} />;
+  return <Workbench item={null} mode="explore" />;
+}
+
+/** Openings: browse named lines and see how masters play them. */
+export function Openings() {
+  return <Workbench item={null} mode="openings" />;
 }
 
 /**
  * Board + engine for playing through lines. With `item`, edits a saved item; without, explores
  * from scratch and saves as a new item.
  */
-function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item: SavedItem) => void }) {
+function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item: SavedItem | null; onSaved?: (item: SavedItem) => void; mode?: 'explore' | 'study' | 'openings' }) {
   const service = useSavedService();
   const initialFen = item?.startFen ?? new URLSearchParams(location.search).get('fen') ?? INITIAL_FEN;
   const [startFen, setStartFen] = useState(() => safeFen(initialFen) ?? INITIAL_FEN);
@@ -58,7 +66,13 @@ function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item:
 
   const fen = cursor === 0 ? startFen : line[cursor - 1]!.fenAfter;
   const live = useLiveEval(fen);
-  const opening = useOpening([startFen, ...line.slice(0, cursor).map((m) => m.fenAfter)]);
+  const opening = useOpening(startFen, line.slice(0, cursor));
+  const theory = useOpeningTheory();
+  const book = useOpeningBook();
+  const theoryMoves = useMemo(() => theory?.next(fen) ?? [], [theory, fen]);
+  const explorer = useExplorerService();
+  const masters = useExplorer(fen);
+  const [mainLineBusy, setMainLineBusy] = useState(false);
 
   const go = useCallback((c: number) => setCursor(Math.max(0, Math.min(line.length, c))), [line.length]);
   const onMove = useCallback(
@@ -121,6 +135,30 @@ function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item:
     }
   }
 
+  /** Replaces what follows the current move with the masters' main line; the board stays put so → steps through it. */
+  async function loadMainLine() {
+    setMainLineBusy(true);
+    setStatus(null);
+    try {
+      const moves = await explorer.mainLine(fen);
+      if (moves.length === 0) return setStatus('Masters have no main line from here.');
+      setLine([...line.slice(0, cursor), ...playLine(fen, moves)]);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : String(err));
+    } finally {
+      setMainLineBusy(false);
+    }
+  }
+
+  /** Loads a named line from the starting position, at move 0 so → steps through it. */
+  function playOpening(sans: string[]) {
+    const played = playSan(INITIAL_FEN, sans);
+    setStartFen(INITIAL_FEN);
+    setLine(played);
+    setCursor(0); // start at the beginning: step through it with →
+    setStatus(null);
+  }
+
   function revert() {
     if (!item) return;
     setStartFen(item.startFen);
@@ -138,18 +176,23 @@ function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item:
   }
 
   return (
-    <main className="study">
-      <Nav active={item ? 'saved' : 'explore'}>
+    <main className={`study ${mode === 'openings' ? 'openings-page' : ''}`}>
+      <Nav active={mode === 'openings' ? 'openings' : item ? 'saved' : 'explore'}>
         {item && (
           <Link to="/saved" className="button">
             ← All saved
           </Link>
         )}
       </Nav>
-      <div className="review-grid">
+      <div className={mode === 'openings' ? 'openings-grid' : 'review-grid'}>
+        {mode === 'openings' && theory && (
+          <aside className="card openings-aside">
+            <OpeningBrowser theory={theory} isActive={(sans) => startFen === INITIAL_FEN && lineStartsWith(line, sans)} onLoad={playOpening} />
+          </aside>
+        )}
         <section className="board-col">
           <div className="board-row">
-            <EvalBar win={whiteWin(live.evaluation)} text={evalText(live.evaluation)} orientation={orientation} />
+            <EvalBar win={whiteWin(live.evaluation)} text={evalBarText(live.evaluation)} title={evalText(live.evaluation)} orientation={orientation} />
             <Board fen={fen} orientation={orientation} lastMove={shown ? [shown.uci.slice(0, 2), shown.uci.slice(2, 4)] : undefined} arrows={arrows} onMove={onMove} />
           </div>
           <div className="nav">
@@ -177,7 +220,7 @@ function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item:
                 )}
               </>
             ) : (
-              <strong className="saved-name">Explore</strong>
+              <strong className="saved-name">{mode === 'openings' ? 'Openings' : 'Explore'}</strong>
             )}
             <OpeningName opening={opening} placeholder={cursor === 0 && startFen === INITIAL_FEN ? 'Starting position' : ''} />
             <div className="actions">
@@ -198,7 +241,7 @@ function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item:
                   <button className="primary" onClick={() => setDialog('save')}>
                     {moves.length ? 'Save line' : 'Save position'}
                   </button>
-                  <button onClick={() => setFenInput(fenInput === null ? '' : null)}>Set up position</button>
+                  {mode === 'explore' && <button onClick={() => setFenInput(fenInput === null ? '' : null)}>Set up position</button>}
                   {(moves.length > 0 || startFen !== INITIAL_FEN) && (
                     <button className="link" onClick={() => reset(INITIAL_FEN)}>
                       Reset
@@ -216,35 +259,50 @@ function Workbench({ item, onSaved }: { item: SavedItem | null; onSaved?: (item:
             {status && <div className="muted small">{status}</div>}
           </div>
 
-          <EngineLines
-            evaluation={live.evaluation}
-            status={live.evaluation ? `depth ${live.evaluation.lines[0]?.depth ?? 0}${live.final ? '' : ' · thinking…'}` : 'thinking…'}
-            onPlay={onMove}
-          />
+          {mode !== 'openings' && (
+            <EngineLines
+              evaluation={live.evaluation}
+              status={live.evaluation ? `depth ${live.evaluation.lines[0]?.depth ?? 0}${live.final ? '' : ' · thinking…'}` : 'thinking…'}
+              onPlay={onMove}
+            />
+          )}
 
+          {line.length > 0 && (
           <div className="card moves line-moves-card">
-            {line.length === 0 ? (
-              <p className="muted small">Move a piece to start a line. The engine follows every position.</p>
-            ) : (
-              <p className="explore-line">
-                <button className={`move inline ${cursor === 0 ? 'active' : ''}`} onClick={() => go(0)}>
-                  Start
-                </button>
-                {line.map((m, i) => (
-                  <button key={i} className={`move inline ${i === cursor - 1 ? 'active' : ''}`} onClick={() => go(i + 1)}>
-                    {explorationMoveText(m, i)}
-                  </button>
-                ))}
-              </p>
-            )}
+              <>
+              <div className="move-row move-head">
+                <span />
+                <span>White</span>
+                <span>Black</span>
+              </div>
+              {lineRows(line).map((r) => (
+                <div key={r.number} className="move-row">
+                  <span className="num muted">{r.number}.</span>
+                  {[r.white, r.black].map((c, i) =>
+                    c ? (
+                      <button key={i} className={`move ${c.cursor === cursor ? 'active' : ''}`} onClick={() => go(c.cursor)}>
+                        <span className="san">{c.san}</span>
+                      </button>
+                    ) : (
+                      <span key={i} className="move muted">…</span>
+                    ),
+                  )}
+                </div>
+              ))}
+              </>
           </div>
+          )}
+
+          <ExplorerCard result={masters.result} error={masters.error} loading={masters.loading} onPlay={onMove} onMainLine={() => void loadMainLine()} mainLineBusy={mainLineBusy} />
+
+          {mode === 'openings' && theory && <TheoryMoves moves={theoryMoves} inBook={!!book?.isBook(fen)} onPlay={onMove} />}
         </section>
       </div>
 
       {dialog && (
         <SaveDialog
           title={dialog === 'copy' ? 'Save as a new item' : item ? (changed ? 'Save changes' : 'Edit') : moves.length ? 'Save line' : 'Save position'}
-          initialName={dialog === 'copy' ? `${item?.name ?? ''} (copy)` : (item?.name ?? (opening ? `${opening.name}${moves.length ? `: ${lineText(line, 3)}` : ''}` : defaultSavedName(kind, line)))}
+          initialName={dialog === 'copy' ? `${item?.name ?? ''} (copy)` : (item?.name ?? (opening?.name ?? defaultSavedName(kind, line)))}
           initialNote={item?.note ?? ''}
           preview={line.length ? lineText(line, 12) : undefined}
           onSave={(name, note) => save(dialog === 'copy', name, note)}
