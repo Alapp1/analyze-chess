@@ -297,13 +297,26 @@ async function expectBoardAlone(page: Page, where: string) {
         return r.width > 0 && r.height > 0 && r.top < board.bottom - 1 && r.bottom > board.top + 1;
       })
       .map((el) => el.className);
-    return { left: board.left, right: innerWidth - board.right, beside };
+    // Without the space kept for a scrollbar, which phones don't have.
+    return { left: board.left, right: document.documentElement.clientWidth - board.right, beside };
   });
   expect(seen.beside, `${where}: beside the board`).toEqual([]);
-  // The board rounds its size down to a multiple of 8.
-  expect(seen.left, `${where}: left of the board`).toBeLessThanOrEqual(28);
-  expect(seen.right, `${where}: right of the board`).toBeLessThanOrEqual(28);
+  expect(seen.left, `${where}: left of the board`).toBeLessThanOrEqual(20);
+  expect(seen.right, `${where}: right of the board`).toBeLessThanOrEqual(20);
 }
+
+test('only accounts with a password are offered to change it', async ({ browser }) => {
+  const [page] = await signedInBrowsers(browser, 1);
+  await page!.goto('/account');
+  await expect(page!.getByRole('button', { name: 'Change password' })).toBeVisible();
+  await expect(page!.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible();
+  // The same account, as if it had been made with Google.
+  await page!.route('**/api/auth/list-accounts', (route) => route.fulfill({ json: [{ id: '1', providerId: 'google', accountId: '1', scopes: [] }] }));
+  await page!.reload();
+  await expect(page!.getByText('you sign in with Google')).toBeVisible();
+  await expect(page!.getByRole('button', { name: 'Change password' })).toHaveCount(0);
+  await expect(page!.getByRole('heading', { name: 'Two-factor authentication' })).toHaveCount(0);
+});
 
 test('every move category shows without scrolling, at any window size', async ({ page }) => {
   await startAsGuest(page);

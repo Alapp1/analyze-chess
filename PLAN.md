@@ -397,7 +397,7 @@ As built:
 **Step 3 status (2026-12-23): built (server side).** 376 tests pass (plus 10 Stockfish tests).
 - `packages/sync`, run with `bun run sync` (dev: http://localhost:4400, database `.data/sync.db`). It uses Better Auth 1.7 with the passkey plugin, on bun:sqlite. Its tables are created and updated on every start (`migrateAuth`).
 - **Email + password:** at least 10 characters, and the email must be verified before signing in. Password reset is by email link and signs out every session.
-- **Two-factor:** TOTP with backup codes. Accounts without a password (Google or passkey only) can turn it on too.
+- **Two-factor:** TOTP with backup codes. It only guards signing in with a password, so the account page offers it, and changing the password, only to accounts that have one. An account made with Google is told it has none.
 - **Passkeys:** bound to the service's hostname.
 - **Google:** enabled when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set. Google sign-in joins an existing account only if that account's email was verified, which blocks pre-registering someone else's email.
 - **Device tokens:** devices use bearer tokens, returned in the `set-auth-token` header.

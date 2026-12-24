@@ -134,6 +134,20 @@ describe('passkeys', () => {
 });
 
 describe('Google sign-in', () => {
+  test('an account without a password can’t change one, and can turn two-factor off', async () => {
+    const env = await setup();
+    const { c } = await signedUp(env);
+    const providers = async () => (await c.call('/api/auth/list-accounts')).body.map((a: { providerId: string }) => a.providerId);
+    expect(await providers()).toEqual(['credential']);
+    env.db.run("UPDATE account SET providerId = 'google', password = NULL");
+    expect(await providers()).toEqual(['google']);
+    const change = await c.call('/api/auth/change-password', { body: { currentPassword: PASSWORD, newPassword: 'another long password' } });
+    expect(change.status).toBe(400);
+    const { body } = await c.call('/api/auth/two-factor/enable', { body: {} });
+    expect((await c.call('/api/auth/two-factor/verify-totp', { body: { code: totp(body.totpURI) } })).status).toBe(200);
+    expect((await c.call('/api/auth/two-factor/disable', { body: {} })).status).toBe(200);
+  });
+
   test('when configured, sign-in redirects to Google with our client id', async () => {
     const env = await setup({ google: { clientId: 'test-client.apps.googleusercontent.com', clientSecret: 'shh' } });
     const res = await env.client().call('/api/auth/sign-in/social', { body: { provider: 'google', callbackURL: '/' } });
