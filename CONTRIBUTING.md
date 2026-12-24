@@ -1,6 +1,6 @@
 # Contributing
 
-Install the requirements in the README under [Run it yourself](README.md#run-it-yourself), then run `bun install`.
+Run `./setup.sh`, or install the requirements in the README under [Run it yourself](README.md#run-it-yourself) and run `bun install`.
 
 ## Commands
 

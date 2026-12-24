@@ -405,16 +405,18 @@ export function Review({ id, username }: { id: string; username: string }) {
           <EngineLines evaluation={shownEval} status={linesStatus} onPlay={onBoardMove} />
 
           <div className="moves-row">
-            <div className="card moves" ref={moveList}>
-              {rows.map((r) => (
-                <div key={`${r.number}-${r.white?.ply ?? r.black?.ply}`} className="move-row">
-                  <span className="num muted">{r.number}.</span>
-                  {cell(r.white)}
-                  {cell(r.black)}
-                </div>
-              ))}
+            <div className="moves-inner">
+              <div className="card moves" ref={moveList}>
+                {rows.map((r) => (
+                  <div key={`${r.number}-${r.white?.ply ?? r.black?.ply}`} className="move-row">
+                    <span className="num muted">{r.number}.</span>
+                    {cell(r.white)}
+                    {cell(r.black)}
+                  </div>
+                ))}
+              </div>
+              {counts && <LabelCounts counts={counts} first={myColor} names={{ white: summary.white.username, black: summary.black.username }} />}
             </div>
-            {counts && <LabelCounts counts={counts} first={myColor} names={{ white: summary.white.username, black: summary.black.username }} />}
           </div>
 
           <div className="board-controls">

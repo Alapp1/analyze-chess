@@ -27,6 +27,8 @@
   --draw: var(--muted);
   --radius: 6px;
   --side-min: 340px;
+  /* Space between the content and the window's edges, wide enough to clear a scrollbar drawn over the page. */
+  --edge: 24px;
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
@@ -85,7 +87,8 @@ input[type='number'] { width: 70px; }
 .setup form { display: flex; flex-direction: column; gap: 16px; width: min(380px, 100%); padding: 24px; }
 .setup h1 { margin: 0; font-size: 22px; }
 .setup label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
-.setup .inline { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.setup .inline { display: flex; flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+.setup input[type='checkbox'] { margin: 0; accent-color: var(--accent); }
 .setup button[type='submit'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; padding: 10px; }
 
 .outcome.win { color: var(--win); }
@@ -338,7 +341,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .explorer-source { font-size: 11px; }
 
 /* Openings page: browser | board | moves, masters, theory */
-.openings-aside { max-height: calc(100vh - 110px); overflow-y: auto; position: sticky; top: 16px; padding: 10px; }
+.openings-aside { max-height: calc(100vh - 110px); overflow-y: auto; position: sticky; top: 16px; padding: 10px 14px 10px 10px; }
 @media (max-width: 800px) { .openings-aside { position: static; max-height: 420px; } }
 
 /* Color tags */
@@ -360,7 +363,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 /* ---------- Layout shared by every page: one width, so the nav never moves ---------- */
 .home, .games-page, .review, .puzzles, .saved, .study, .players, .player, .legal, .settings-page {
-  max-width: 1600px; margin: 0 auto; padding: 0 24px 40px;
+  max-width: 1600px; margin: 0 auto; padding: 0 var(--edge) 40px;
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .small { font-size: 13px; }
@@ -373,7 +376,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .brand img { display: block; }
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .shell > main { width: 100%; }
-.footer { width: 100%; max-width: 1600px; margin: auto auto 0; padding: 14px 24px; font-size: 13px; color: var(--muted); }
+.footer { width: 100%; max-width: 1600px; margin: auto auto 0; padding: 14px var(--edge); font-size: 13px; color: var(--muted); }
 .footer { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .footer a { text-decoration: underline; text-underline-offset: 2px; }
 .brand { font-weight: 700; font-size: 16px; margin-right: 16px; white-space: nowrap; }
@@ -437,7 +440,7 @@ cg-board square.last-move { background-color: rgba(255, 220, 70, 0.6); }
 
 .eval-bar { position: relative; width: 22px; flex: none; overflow: hidden; background: var(--black-side); outline: 1px solid var(--line); border-radius: 4px; display: flex; flex-direction: column-reverse; }
 .eval-bar.flipped { flex-direction: column; }
-.eval-white { background: var(--white-side); transition: height 0.3s ease-out; }
+.eval-white { height: var(--white); background: var(--white-side); transition: height 0.3s ease-out, width 0.3s ease-out; }
 .eval-text { position: absolute; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 0; letter-spacing: -0.3px; white-space: nowrap; }
 .eval-text.on-white { bottom: 0; color: var(--black-side); }
 .eval-text.on-black { top: 0; color: var(--white-side); }
@@ -508,14 +511,28 @@ cg-board square.last-move { background-color: rgba(255, 220, 70, 0.6); }
 .progress .track div { height: 100%; background: var(--text); transition: width 0.3s; }
 
 .review-below { display: grid; gap: 24px; margin-top: 14px; }
-/* Move categories: named rows beside the move list. */
-.moves-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; flex: 1; min-height: 120px; border-top: 1px solid var(--line); }
-.moves-row > .moves { background: none; border-radius: 0; padding: 6px 0; min-width: 0; }
-.counts { list-style: none; margin: 0; padding: 6px 0; font-size: 14px; overflow-y: auto; }
-.counts li { display: grid; grid-template-columns: 20px 82px 24px 24px; gap: 8px; align-items: center; height: 26px; }
+/*
+ * Move categories. All of them always show: the moves scroll, the counts never do. They're a strip
+ * above the moves, or named rows beside them where there's room for every row.
+ */
+.moves-row { container: moves / size; flex: 1; min-height: 120px; border-top: 1px solid var(--line); }
+.moves-inner { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
+.moves-inner > .moves { background: none; border-radius: 0; padding: 6px 12px 6px 0; min-width: 0; }
+.counts { order: -1; list-style: none; margin: 0; padding: 8px 12px 8px 0; font-size: 14px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.counts li { display: grid; grid-template-columns: 20px; justify-items: center; gap: 2px; align-items: center; }
+.counts li > span:first-child { min-height: 20px; }
 .counts .glyph { width: 20px; height: 20px; font-size: 12px; }
-.counts .count, .counts-head > span { text-align: right; font-variant-numeric: tabular-nums; }
+.counts .count, .counts-head > span { line-height: 20px; font-variant-numeric: tabular-nums; }
 .counts .count { font-weight: 600; }
+.counts .count-name { display: none; }
+@container moves (width >= 440px) and (height >= 262px) {
+  .moves-inner { grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 0 20px; }
+  .counts { order: 0; flex-direction: column; justify-content: flex-start; padding: 6px 12px 6px 0; border-bottom: none; }
+  /* Rows close up a little before there's no room for them. */
+  .counts li { flex: 0 1 26px; min-height: 22px; grid-template-columns: 20px 82px 24px 24px; justify-items: stretch; gap: 8px; }
+  .counts .count-name { display: block; }
+  .counts .count, .counts-head > span { text-align: right; }
+}
 .counts .none { opacity: 0.45; }
 
 /* ---------- Game lists ---------- */
@@ -604,15 +621,7 @@ table.games { width: 100%; border-collapse: collapse; }
 .past-caption { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .solution-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 
-/* ---------- Short or narrow windows: the categories become a strip above the moves ---------- */
-@media (max-height: 830px), (max-width: 1300px) {
-  .moves-row { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0; }
-  .counts { order: -1; display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); overflow: visible; }
-  .counts li { grid-template-columns: 20px; justify-items: center; gap: 2px; height: auto; }
-  .counts li > span:first-child { min-height: 20px; }
-  .counts .count-name { display: none; }
-  .counts .count, .counts-head > span { line-height: 20px; }
-}
+/* ---------- Short windows ---------- */
 @media (max-height: 830px) and (min-width: 901px) {
   .verdict { min-height: 128px; }
   .review-stage .lines .line:nth-child(n + 2) { display: none; }
@@ -651,14 +660,15 @@ table.games { width: 100%; border-collapse: collapse; }
   .games .roomy-only { display: none; }
 }
 @media (max-width: 900px) {
-  .review-grid, .puzzle-grid, .review-grid.review-stage { --board: min(100vw - 78px, max(280px, 100vh - 230px)); grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .review-grid, .puzzle-grid, .review-grid.review-stage { --board: min(100vw - 2 * var(--edge) - 30px, max(280px, 100vh - 230px)); grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .puzzle-grid { --board: min(100vw - 2 * var(--edge), max(280px, 100vh - 230px)); }
   .review-grid > .board-col { width: 100%; max-width: calc(var(--board) + 30px); }
   .puzzle-grid > .board-col { width: 100%; max-width: var(--board); }
   .review-stage > .side { height: auto; }
   /* Next to the board, where the thumb is. */
-  .moves-row { display: contents; }
-  .counts { order: -1; margin-bottom: 14px; border-top: 1px solid var(--line); }
-  .moves-row > .moves { border-top: 1px solid var(--line); }
+  .moves-row, .moves-inner { display: contents; }
+  .counts { margin-bottom: 14px; border-top: 1px solid var(--line); }
+  .moves-inner > .moves { border-top: 1px solid var(--line); }
   .review-stage .board-controls { order: -2; border-top: none; padding: 0 0 12px; }
   .review-stage .moves { max-height: 300px; }
   .home-columns, .rush-columns { grid-template-columns: minmax(0, 1fr); }
@@ -677,7 +687,30 @@ table.games { width: 100%; border-collapse: collapse; }
   .topbar > .tabs { order: 9; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; gap: 18px; min-height: 40px; }
 }
 @media (max-width: 640px) {
-  .home, .games-page, .review, .puzzles, .saved, .study, .players, .player, .legal, .settings-page { padding: 0 16px 32px; }
+  :root { --edge: 20px; }
+  .home, .games-page, .review, .puzzles, .saved, .study, .players, .player, .legal, .settings-page { padding-bottom: 32px; }
+  /* The board has the whole width to itself; the eval bar lies above it. */
+  .review-grid, .puzzle-grid, .review-grid.review-stage { --board: min(100vw - 2 * var(--edge), max(280px, 100vh - 100px)); gap: 10px; }
+  .review-grid > .board-col { max-width: var(--board); }
+  .board-row { flex-direction: column; gap: 4px; }
+  .board-wrap { flex: none; }
+  .eval-bar, .eval-bar.flipped { width: 100%; height: 14px; flex-direction: row; }
+  .eval-bar.flipped { flex-direction: row-reverse; }
+  .eval-white { width: var(--white); height: 100%; }
+  .eval-bar .eval-text { inset: 0 6px; padding: 0; line-height: 14px; text-align: left; }
+  .eval-bar .eval-text.on-black, .eval-bar.flipped .eval-text.on-white { text-align: right; }
+  .eval-bar.flipped .eval-text.on-black { text-align: left; }
+  /* Tight around the board, so the step buttons and the counts still fit on the screen below it. */
+  .topbar { gap: 0 8px; padding-top: 6px; margin-bottom: 6px; }
+  .review-stage > .board-col { gap: 4px; }
+  .review-stage .player-bar { height: 30px; }
+  .review .review-stage > .side { padding-top: 8px; }
+  .overlay { padding: var(--edge); }
+  /* The counts come right after the step buttons, to be on the screen together with the board. */
+  .review-stage .board-controls { display: contents; }
+  .board-controls .steps { order: -3; flex: none; padding-bottom: 8px; }
+  .counts { order: -2; padding-block: 4px; }
+  .board-controls .turning { order: -1; flex: none; padding-bottom: 14px; }
   .player-header { flex-wrap: wrap; }
   .player-actions { flex-direction: row; align-items: center; flex-basis: 100%; }
   .player-bar { padding-left: 0; }
@@ -692,7 +725,7 @@ table.games { width: 100%; border-collapse: collapse; }
   .games .phone-hide { display: none; }
   .band-cell { width: 80px; }
   .credits td:first-child { white-space: normal; width: auto; }
-
+  [data-theme='light'] .legal > article, [data-theme='system'] .legal > article { padding: 22px 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }

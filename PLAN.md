@@ -326,7 +326,11 @@ As built:
 - **Color:** a neutral page, near-black or (Settings → Appearance) near-white, or matching the system; dark is the default. The wood board (maple and walnut), honey-amber primary buttons and label colors are the same in both. Tokens are `light-dark()` pairs at the top of `styles.css`.
 - **Logo:** a pawn split by the eval line, in `web/public/logo.svg`. It replaces the name in the nav and is the browser-tab icon. `components/Logo.tsx` is the same drawing, colored for the theme.
 - **Footer:** `App.tsx` puts one footer (About, Privacy, the Chess.com non-affiliation notice) on every page, at the bottom of the window or below longer content.
-- **Move categories:** counts per label sit beside the move list, so they're visible without scrolling. In short or narrow windows they become a strip of symbols above the moves.
+- **Move categories:** every count always shows; only the move list scrolls. They're named rows beside the moves where all eleven rows fit, otherwise a strip of symbols above them. This depends on the size of that part of the page (a container query), not of the window. On phones they come right after the step buttons.
+- **Page edges:** `--edge` in `styles.css` is the space at the sides of every page: 24px, or 20px on phones. The account pages use the same.
+- **Boards on phones** (up to 640px) take the full width between the page edges, with nothing beside them. The eval bar lies above the board, the player's own side on the left.
+- **Sounds** (`web/src/sound.ts`): moves, captures, and right or wrong puzzle answers. They're generated with Web Audio, so there are no files to license. On by default; the setting is per browser, like the theme.
+- **Setup script** (`setup.sh`): plain `sh`, since Bun may be missing. It shows every command and asks before running it. `tests/setup.test.ts` runs it against stand-in package managers.
 - **Layout:** every page with the nav uses one width (1600px), so the nav doesn't move between pages. Side columns are divided by rules, not boxes. The review sizes its board from the window height so the board, controls and graph fit without scrolling at 1440×900.
 - **Turning points:** brilliant, great, miss, mistake and blunder (`isTurningPoint`), the same moves the graph marks. Buttons, or Shift + ← / →, jump between them.
 - **Home** only loads full analyses for finished games, because `openGame` moves an unfinished game to the front of the analysis queue.

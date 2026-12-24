@@ -4,8 +4,8 @@ import { ColorTag } from './ColorTag.tsx';
 import { LabelGlyph } from './LabelGlyph.tsx';
 
 /**
- * How many moves of each kind both players made, `first`'s count first. Rows beside the move list;
- * a compact strip of columns when the window is short or narrow (see .counts in styles.css).
+ * How many moves of each kind both players made, `first`'s count first. Rows beside the move list,
+ * or a compact strip of columns above it where the rows wouldn't all fit (see .counts in styles.css).
  */
 export function LabelCounts({ counts, first, names }: { counts: Record<Label, Record<Color, number>>; first: Color; names: Record<Color, string> }) {
   const second: Color = first === 'white' ? 'black' : 'white';

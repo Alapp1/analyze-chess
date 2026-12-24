@@ -9,6 +9,7 @@ import {
 } from '@app/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { puzzlePlayer, type PuzzleFeedback } from '../puzzle-viewmodel.ts';
+import { playSound } from '../sound.ts';
 import { Board, type Arrow } from './Board.tsx';
 
 const SETUP_DELAY = 500;
@@ -83,6 +84,7 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (solved: boolean) => 
       }
       setVisible(r.state.played.length);
       setFeedback(r.result === 'solved' ? 'solved' : 'wrong');
+      playSound(r.result === 'solved' ? 'right' : 'wrong');
       onFinishRef.current(r.result === 'solved');
     },
     [state, feedback],
