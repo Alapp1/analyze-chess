@@ -421,6 +421,15 @@ function Account() {
     if (goOn) location.replace(next!);
   }, [goOn, next]);
   if (session.isPending || goOn) return <Shell title="Account">…</Shell>;
+  if (!session.data && new URLSearchParams(location.search).has('welcome')) {
+    return (
+      <Shell title={APP_TITLE}>
+        <p className="muted">Reviews of your chess.com games, analyzed by Stockfish right in your browser, plus endless puzzles.</p>
+        <AuthForms />
+        <WithoutAccount next={next ?? '/'} />
+      </Shell>
+    );
+  }
   if (!session.data) {
     return (
       <Shell title={`${APP_TITLE} account`}>
@@ -455,6 +464,35 @@ function Account() {
       </button>
       <DeleteAccount email={user.email} hasPassword={hasPassword} />
     </Shell>
+  );
+}
+
+/** For first-time visitors: starts using the website as a guest. */
+function WithoutAccount({ next }: { next: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/session/guest', { method: 'POST' });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Something went wrong. Try again.');
+      location.replace(next);
+    } catch (err) {
+      setError(err instanceof TypeError ? 'Can’t reach the server. Check your connection and try again.' : (err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="section">
+      <button className="wide" onClick={() => void start()} disabled={busy}>
+        {busy ? 'Starting…' : 'Continue without an account'}
+      </button>
+      <p className="muted small">Your progress is tied to this browser. You can create an account later and keep it.</p>
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 
