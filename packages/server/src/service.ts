@@ -105,7 +105,7 @@ export class LocalReviewService implements ReviewService {
     const settings = this.deps.store.getSettings();
     const user = this.userOrDefault(username);
     const own = !!settings.username && sameUser(user, settings.username);
-    const summaries = await this.deps.source.recentGames(user, RECENT_GAMES);
+    const summaries = await this.deps.source.recentGames(user, RECENT_GAMES, own);
     return this.toItems(summaries.slice(0, RECENT_GAMES), own ? settings.preAnalyzeCount : 0);
   }
 

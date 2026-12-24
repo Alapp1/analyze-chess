@@ -32,8 +32,11 @@ export interface GameSummary {
 }
 
 export interface GameSource {
-  /** Newest-first games for a player, covering at least `minGames` when the history allows. */
-  recentGames(username: string, minGames: number): Promise<GameSummary[]>;
+  /**
+   * Newest-first games for a player, covering at least `minGames` when the history allows.
+   * `latest` asks the source again sooner, for someone waiting to see the game they just played.
+   */
+  recentGames(username: string, minGames: number, latest?: boolean): Promise<GameSummary[]>;
   /** Months with games, newest first, as "YYYY-MM". */
   months(username: string): Promise<string[]>;
   /** A month's games, newest first. */
