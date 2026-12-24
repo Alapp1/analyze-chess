@@ -15,7 +15,7 @@ Never run git or gh commands that change state. The user does all commits, stagi
   - `docs/analysis.md`: move labels, accuracy, search budgets, openings, puzzles
   - `docs/decisions.md`: what was chosen and why. Add an entry for choices the code doesn't explain
 - Keep plans, status notes and to-do lists out of the repo. Private notes go in `.claude/`, which git ignores (deploy steps are in `.claude/deploy.md`).
-- Bun monorepo: `packages/core` (pure TypeScript), `packages/server` (the local app), `packages/web`, `packages/sync` (the hosted accounts and sync service).
+- Bun monorepo: `packages/core` (pure TypeScript), `packages/server` (the local app), `packages/web`, `packages/sync` (the hosted accounts and sync service). `ios` is the iPhone app (not a Bun package).
 - `core` must have no Bun/Node APIs and no I/O. Engine, storage and game source go through the interfaces in `core/src/ports.ts`. `web` never imports `server`.
 - Commands:
   - `bun test`: unit tests (fast, no Stockfish)
@@ -23,6 +23,7 @@ Never run git or gh commands that change state. The user does all commits, stagi
   - `bun run typecheck`
   - `bun run build` then `bun run app`: build the web app and run it at http://localhost:4321
   - `bun run sync`: the sync service and account pages at http://localhost:4400 (dev mailer prints emails to the console; set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` for Google sign-in). The local app uses the live website unless `SYNC_URL` says otherwise (http://localhost:4400 for this one).
+  - `bun run ios`: prepare the iPhone app (Stockfish and `core.js`), then build `ios/Postblunder.xcodeproj` in Xcode
   - `bun run dev`: server plus Vite with hot reload at http://localhost:5173
   - `bun analyze <file.pgn> [--nodes 4e6] [--json]`: analyze a game
   - `bun run import-puzzles`: download and import the Lichess puzzle database into `.data/puzzles.db`

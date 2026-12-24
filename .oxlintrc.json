@@ -9,5 +9,5 @@
     "react/refs": "off",
     "react/set-state-in-effect": "off"
   },
-  "ignorePatterns": ["**/dist/**", "packages/web/public/**"]
+  "ignorePatterns": ["**/dist/**", "packages/web/public/**", "ios/build/**"]
 }

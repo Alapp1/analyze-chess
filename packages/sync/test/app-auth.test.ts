@@ -16,6 +16,9 @@ describe('redirect URIs', () => {
   test('only loopback callbacks', () => {
     expect(isAllowedRedirect('http://127.0.0.1:4321/auth/callback')).toBe(true);
     expect(isAllowedRedirect('http://localhost:5173/auth/callback')).toBe(true);
+    expect(isAllowedRedirect('postblunder://auth/callback')).toBe(true);
+    expect(isAllowedRedirect('postblunder://auth/callback?x=1')).toBe(false);
+    expect(isAllowedRedirect('postblunder://elsewhere/auth/callback')).toBe(false);
     expect(isAllowedRedirect('https://127.0.0.1:4321/auth/callback')).toBe(false);
     expect(isAllowedRedirect('http://evil.example/auth/callback')).toBe(false);
     expect(isAllowedRedirect('http://127.0.0.1.evil.example:80/auth/callback')).toBe(false);

@@ -1,4 +1,4 @@
-// Signing a device (the local app, later iOS) in through the browser, OAuth-style:
+// Signing a device (the local app or the iPhone app) in through the browser, OAuth-style:
 //
 //   1. The app opens  <service>/app-login?redirect_uri=http://127.0.0.1:<port>/auth/callback
 //                     &code_challenge=<S256 of a random verifier>&state=<random>
@@ -7,7 +7,10 @@
 //   3. The browser goes to redirect_uri?code=…&state=…; the app's local server calls
 //      POST /api/app-auth/token with the code and its verifier, and receives a device session token.
 //
-// Codes are stored hashed, expire after 2 minutes, work once, and only for loopback redirect URIs.
+// The iPhone app has no local server: iOS hands it postblunder://auth/callback instead. Another app
+// could claim that address too, but a code is useless without the verifier.
+//
+// Codes are stored hashed, expire after 2 minutes, work once, and only for these redirect URIs.
 // The device session is separate from the browser's, so signing out of either leaves the other.
 import { APP_TITLE } from '@app/core';
 import type { Database } from 'bun:sqlite';
@@ -19,6 +22,8 @@ export const CODE_TTL_MS = 2 * 60 * 1000;
 export const DEVICE_SESSION_MS = 90 * 24 * 60 * 60 * 1000;
 
 const LOOPBACK_REDIRECT = /^http:\/\/(127\.0\.0\.1|localhost):(\d{2,5})\/auth\/callback$/;
+/** The iPhone app's address (ios/Postblunder/SignIn.swift). */
+export const IPHONE_REDIRECT = 'postblunder://auth/callback';
 const B64URL = /^[A-Za-z0-9_-]{43,128}$/;
 
 export class AppAuthError extends Error {
@@ -32,6 +37,7 @@ export class AppAuthError extends Error {
 
 export function isAllowedRedirect(uri: unknown): uri is string {
   if (typeof uri !== 'string') return false;
+  if (uri === IPHONE_REDIRECT) return true;
   const m = uri.match(LOOPBACK_REDIRECT);
   return !!m && Number(m[2]) <= 65535;
 }
@@ -54,7 +60,7 @@ export class AppAuth {
 
   /** Step 2: a one-time code for the signed-in user. */
   createCode(userId: string, redirectUri: unknown, codeChallenge: unknown): string {
-    if (!isAllowedRedirect(redirectUri)) throw new AppAuthError('redirect_uri must be http://127.0.0.1:<port>/auth/callback');
+    if (!isAllowedRedirect(redirectUri)) throw new AppAuthError(`redirect_uri must be http://127.0.0.1:<port>/auth/callback or ${IPHONE_REDIRECT}`);
     if (typeof codeChallenge !== 'string' || !B64URL.test(codeChallenge)) throw new AppAuthError('invalid code_challenge');
     const code = b64url(randomBytes(32));
     this.db.query('DELETE FROM app_auth_code WHERE expires_at < ?').run(this.now());

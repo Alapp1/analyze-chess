@@ -1,9 +1,10 @@
 # Architecture
 
-One web app with two servers behind it:
+One web app with two servers behind it, and an iPhone app:
 
 - **The local app** (`packages/server`) is for one person. It runs the full Stockfish on their computer and analyzes their newest games in the background.
 - **The website** (`packages/sync`) is for many people. Stockfish runs in the visitor's browser, and the server handles accounts, sync and puzzles.
+- **The iPhone app** (`ios`) has native screens and native Stockfish, and uses the website's server.
 
 ## Packages
 
@@ -19,6 +20,19 @@ Three rules keep these apart. They're what lets the same code run in a browser, 
 1. `core` has no Bun or Node APIs and does no I/O. Its `tsconfig.json` leaves out those types, and `tests/architecture.test.ts` checks its imports.
 2. The engine, storage and game source are interfaces in `core/src/ports.ts`.
 3. `web` never imports `server`. The same test checks it.
+
+## The iPhone app
+
+`ios/Postblunder` is SwiftUI. The chess logic isn't written twice: `ios/bridge` bundles the website's TypeScript into `core.js`, which runs in iOS's own JavaScriptCore.
+
+- **`bridge/main.ts`** lists what Swift can ask for. `review.ts` and `puzzle.ts` hold those screens' state and send all of it to Swift after every change. Swift only draws it and reports taps.
+- **`Core.swift`** gives the bundle what a browser would: the network, storage (SQLite) and timers. It also passes UCI text to and from Stockfish.
+- **`Engine/engine.cpp`** runs Stockfish's unchanged UCI loop on a thread, because an iPhone app can't start another program.
+- **Signing in** opens the website's `/app-login` page and comes back through `postblunder://auth/callback` with a code (`sync/src/app-auth.ts`). A guest gets the same cookie a browser would.
+
+`bun run ios` downloads and builds Stockfish (once) and bundles `core.js`, all into `ios/build`. Run it again after changing `core`, `web` or `ios/bridge`, then build `ios/Postblunder.xcodeproj` in Xcode. `ios/test` tests the bridge without Swift.
+
+Reviews made on the phone stay on the phone. They're from a different Stockfish build than the website's, so neither shows the other's.
 
 ## Analysis scheduler
 

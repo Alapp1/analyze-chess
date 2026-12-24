@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOpeningBook, EMPTY_THEORY, type GameSummary, type PlayerProfile } from '@app/core';
 import { GameSummaries } from '@app/server/src/db.ts';
+import { IPHONE_REDIRECT, pkceChallenge } from '../src/app-auth.ts';
 import { createApp } from '../src/app.ts';
 import { GUEST_TTL_MS, Guests, MAX_GUEST_RECORDS } from '../src/guests.ts';
 import { RateLimiter } from '../src/rate-limit.ts';
@@ -75,6 +76,29 @@ describe('the website', () => {
     const view = (await v.call(`/api/games/${games[0].summary.id}`)).body;
     expect(view.game.moves).toHaveLength(3);
     expect(view.analysis).toBeNull();
+  });
+
+  test('the iPhone app uses it with its own token, and can bring its guest’s data along', async () => {
+    const env = await site();
+    const { token: browser } = await signedUp(env);
+    const verifier = 'v'.repeat(43);
+    const { body } = await env.client().call('/api/app-auth/code', { body: { redirect_uri: IPHONE_REDIRECT, code_challenge: pkceChallenge(verifier) }, token: browser });
+    const { token } = (await env.client().call('/api/app-auth/token', { body: { code: body.code, code_verifier: verifier, redirect_uri: IPHONE_REDIRECT } })).body;
+
+    const phone = env.visitor();
+    await phone.call('/api/session/guest', 'POST');
+    expect((await phone.call('/api/saved/11111111-1111-4111-8111-111111111111', 'PUT', line('Mine'))).status).toBe(200);
+    const signedIn = { Origin: BASE, Authorization: `Bearer ${token}` };
+    const session = (await phone.call('/api/session', 'GET', undefined, signedIn)).body;
+    expect(session.profile.kind).toBe('account');
+    expect(session.guestData.saved).toBe(1);
+    await phone.call('/api/session/import-guest', 'POST', undefined, signedIn);
+    expect((await phone.call('/api/saved', 'GET', undefined, signedIn)).body).toHaveLength(1);
+    expect(phone.jar.has('guest')).toBe(false);
+    // Signing out ends this token; the browser it was approved in stays signed in.
+    await phone.call('/api/session/sign-out', 'POST', undefined, signedIn);
+    expect((await env.visitor().call('/api/session', 'GET', undefined, signedIn)).body.profile).toBeNull();
+    expect((await env.visitor().call('/api/session', 'GET', undefined, { Authorization: `Bearer ${browser}` })).body.profile.kind).toBe('account');
   });
 
   test('people never see each other’s data', async () => {

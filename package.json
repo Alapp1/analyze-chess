@@ -11,7 +11,7 @@
     "test:engine": "ENGINE_TESTS=1 bun test engine",
     "test:browser": "playwright test -c tests/browser",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p packages/core && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server && tsc -p packages/web && tsc -p packages/sync && tsc -p packages/sync/web && tsc -p tests/browser",
+    "typecheck": "tsc -p packages/core && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server && tsc -p packages/web && tsc -p packages/sync && tsc -p packages/sync/web && tsc -p tests/browser && tsc -p ios/bridge",
     "analyze": "bun packages/server/src/cli/analyze.ts",
     "build-book": "bun packages/server/scripts/build-book.ts",
     "build": "cd packages/web && bunx --bun vite build",
@@ -20,7 +20,8 @@
     "import-puzzles": "bun packages/server/scripts/import-puzzles.ts",
     "web-puzzles": "bun packages/server/scripts/web-puzzles.ts",
     "calibrate-accuracy": "bun packages/server/scripts/calibrate-accuracy.ts",
-    "sync": "bun packages/sync/src/main.ts"
+    "sync": "bun packages/sync/src/main.ts",
+    "ios": "ios/setup.sh"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
