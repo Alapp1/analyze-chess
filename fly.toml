@@ -1,4 +1,4 @@
-# The website, accounts and sync (packages/sync) on Fly.io. Setup and deploy steps: DEPLOY.md.
+# The website, accounts and sync (packages/sync) on Fly.io. See docs/architecture.md.
 app = "postgambit" # must be unique on Fly; the address becomes https://<app>.fly.dev
 primary_region = "iad" # `fly platform regions` lists the others
 

@@ -1,4 +1,4 @@
-// Enforces the portability rules from scope.md:
+// Enforces the portability rules from docs/architecture.md:
 // core has no Bun/Node APIs or I/O, and web never imports server.
 import { describe, expect, test } from 'bun:test';
 import { Glob } from 'bun';

@@ -55,7 +55,7 @@ export function settingsKey(engineId: string, s: EngineSettings): string {
 
 /**
  * Easy-position rules for a full budget of `nodes`, measured on real games against uniform 4M
- * analyses (2026-12-23, see PLAN.md 1.6b): book and single-move positions get a quarter of the
+ * analyses (2026-12-23, see docs/analysis.md): book and single-move positions get a quarter of the
  * budget; other positions first get a search of exactly half the budget, kept when its best move
  * and score (±15 cp) have held since a quarter, else searched again with the full budget. About
  * 68% of the time of a uniform analysis; the labels, accuracy and evals it changes are inside the

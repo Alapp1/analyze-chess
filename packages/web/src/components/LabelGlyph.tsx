@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Label } from '@app/core';
 import { LABEL_META } from '../viewmodel.ts';
 
-/** Our own drawings of common symbols. Don't trace another site's artwork (PLAN.md, "Publishing"). */
+/** Our own drawings of common symbols. Don't trace another site's artwork (docs/decisions.md). */
 const DRAWINGS: Partial<Record<Label, ReactNode>> = {
   // Thumbs-up
   excellent: (

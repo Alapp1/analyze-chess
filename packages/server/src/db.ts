@@ -51,7 +51,7 @@ function createPersonalTables(db: Database): void {
 /**
  * Settings, puzzle attempts, rush runs, saved items and follows live in the active profile's
  * database. Game summaries are a shared cache. Personal records follow the sync-ready rules in
- * scope.md: client UUIDs, timestamps, and an append-only attempt log the rating is derived from.
+ * docs/architecture.md: client UUIDs, timestamps, and an append-only attempt log the rating is derived from.
  */
 export class AppStore {
   private db: Database;

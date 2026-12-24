@@ -401,4 +401,12 @@ test('on a phone, the board has the full width to itself', async ({ page }) => {
     await page.goto(path);
     await expectBoardAlone(page, path);
   }
+
+  // Openings: the list comes first, and picking an opening goes down to the board.
+  await page.goto('/openings');
+  const opening = page.getByRole('button', { name: /^Ruy Lopez/ }).first();
+  await expect(opening).toBeInViewport();
+  await expect(page.locator('.board')).not.toBeInViewport({ ratio: 1 });
+  await opening.click();
+  await expect(page.locator('.board')).toBeInViewport({ ratio: 1 });
 });

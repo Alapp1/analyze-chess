@@ -24,4 +24,8 @@ Every pull request gets two checks (`.github/workflows/ci.yml`): `lint-and-test`
 
 ## Code layout
 
-Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync; its start-up settings are listed in `packages/sync/src/main.ts`). `scope.md` describes the goals and `PLAN.md` the design.
+Code is split into `packages/core` (pure TypeScript chess logic, no I/O), `packages/server` (Stockfish, SQLite, chess.com API), `packages/web` (React UI) and `packages/sync` (the hosted server: website, accounts and sync; its start-up settings are listed in `packages/sync/src/main.ts`).
+
+- [Architecture](docs/architecture.md): how the parts fit together, sync, accounts and hosting
+- [How games are analyzed](docs/analysis.md): move labels, accuracy and search budgets
+- [Decisions](docs/decisions.md): what was chosen and why

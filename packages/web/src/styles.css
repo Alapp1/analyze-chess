@@ -677,6 +677,7 @@ table.games { width: 100%; border-collapse: collapse; }
 @media (max-width: 800px) {
   .openings-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .openings-grid > .openings-aside, .openings-grid > .side { grid-area: auto; }
+  .openings-grid > .board-col { scroll-margin-top: 8px; } /* picking an opening scrolls here (Study.tsx) */
 }
 /* The tabs get their own row before anything in the bar runs out of room. */
 @media (max-width: 860px) {
