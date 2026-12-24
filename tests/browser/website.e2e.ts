@@ -294,15 +294,24 @@ async function expectBoardAlone(page: Page, where: string) {
       .filter((el) => !wrap.contains(el) && !el.contains(wrap))
       .filter((el) => {
         const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && r.top < board.bottom - 1 && r.bottom > board.top + 1;
+        let { top, bottom } = r;
+        // What a scrolling list hides has a place on the page too, but isn't seen there.
+        for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+          if (getComputedStyle(up).overflowY === 'visible') continue;
+          const box = up.getBoundingClientRect();
+          [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+        }
+        return r.width > 0 && bottom > top && top < board.bottom - 1 && bottom > board.top + 1;
       })
       .map((el) => el.className);
-    // Without the space kept for a scrollbar, which phones don't have.
-    return { left: board.left, right: document.documentElement.clientWidth - board.right, beside };
+    // Measured from the page, not the window: `scrollbar-gutter` keeps space for a scrollbar that phones
+    // don't have, and neither innerWidth nor clientWidth leaves it out while scrollbars are hidden.
+    const body = document.body.getBoundingClientRect();
+    return { left: board.left - body.left, right: body.right - board.right, sizes: `board ${board.width}, page ${body.width}, window ${innerWidth}`, beside };
   });
   expect(seen.beside, `${where}: beside the board`).toEqual([]);
-  expect(seen.left, `${where}: left of the board`).toBeLessThanOrEqual(20);
-  expect(seen.right, `${where}: right of the board`).toBeLessThanOrEqual(20);
+  expect(seen.left, `${where}: left of the board (${seen.sizes})`).toBeLessThanOrEqual(20);
+  expect(seen.right, `${where}: right of the board (${seen.sizes})`).toBeLessThanOrEqual(20);
 }
 
 test('only accounts with a password are offered to change it', async ({ browser }) => {
