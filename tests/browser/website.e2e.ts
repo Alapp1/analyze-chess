@@ -283,3 +283,130 @@ test('shows the account and privacy pages', async ({ page }) => {
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
+
+/** On a phone the board spans the page, with nothing to its left or right. */
+async function expectBoardAlone(page: Page, where: string) {
+  await expect(page.locator('.board')).toBeVisible();
+  const seen = await page.evaluate(() => {
+    const board = document.querySelector('.board')!.getBoundingClientRect();
+    const wrap = document.querySelector('.board-wrap')!;
+    const beside = [...document.querySelectorAll('main *')]
+      .filter((el) => !wrap.contains(el) && !el.contains(wrap))
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        let { top, bottom } = r;
+        // What a scrolling list hides has a place on the page too, but isn't seen there.
+        for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+          if (getComputedStyle(up).overflowY === 'visible') continue;
+          const box = up.getBoundingClientRect();
+          [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+        }
+        return r.width > 0 && bottom > top && top < board.bottom - 1 && bottom > board.top + 1;
+      })
+      .map((el) => el.className);
+    // Measured from the page, not the window: `scrollbar-gutter` keeps space for a scrollbar that phones
+    // don't have, and neither innerWidth nor clientWidth leaves it out while scrollbars are hidden.
+    const body = document.body.getBoundingClientRect();
+    return { left: board.left - body.left, right: body.right - board.right, sizes: `board ${board.width}, page ${body.width}, window ${innerWidth}`, beside };
+  });
+  expect(seen.beside, `${where}: beside the board`).toEqual([]);
+  expect(seen.left, `${where}: left of the board (${seen.sizes})`).toBeLessThanOrEqual(20);
+  expect(seen.right, `${where}: right of the board (${seen.sizes})`).toBeLessThanOrEqual(20);
+}
+
+test('only accounts with a password are offered to change it', async ({ browser }) => {
+  const [page] = await signedInBrowsers(browser, 1);
+  await page!.goto('/account');
+  await expect(page!.getByRole('button', { name: 'Change password' })).toBeVisible();
+  await expect(page!.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible();
+  // The same account, as if it had been made with Google.
+  await page!.route('**/api/auth/list-accounts', (route) => route.fulfill({ json: [{ id: '1', providerId: 'google', accountId: '1', scopes: [] }] }));
+  await page!.reload();
+  await expect(page!.getByText('you sign in with Google')).toBeVisible();
+  await expect(page!.getByRole('button', { name: 'Change password' })).toHaveCount(0);
+  await expect(page!.getByRole('heading', { name: 'Two-factor authentication' })).toHaveCount(0);
+});
+
+test('every move category shows without scrolling, at any window size', async ({ page }) => {
+  await startAsGuest(page);
+  await page.goto('/games');
+  await page.getByRole('button', { name: 'Import PGN' }).click();
+  await page.getByPlaceholder('Paste PGN here…').fill('[White "test-player"]\n[Black "Opponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0');
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  const counts = page.getByRole('list', { name: 'Moves by category' });
+  await expect(counts).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.progress')).toHaveCount(0, { timeout: 60_000 });
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1440, 860], [1366, 768], [1280, 720], [1024, 768], [390, 664], [360, 640]] as const) {
+    await page.setViewportSize({ width, height });
+    const seen = await counts.evaluate((ul) => {
+      scrollTo(0, 0);
+      const items = [...ul.children].map((li) => li.getBoundingClientRect());
+      const moves = document.querySelector('.moves')!.getBoundingClientRect();
+      return {
+        items: items.length,
+        right: innerWidth - Math.max(...items.map((r) => r.right)),
+        below: innerHeight - Math.max(...items.map((r) => r.bottom)),
+        scrolls: ul.scrollHeight > ul.clientHeight + 1 || ul.scrollWidth > ul.clientWidth + 1,
+        covered: items.some((r) => r.left < moves.right - 1 && r.right > moves.left + 1 && r.top < moves.bottom - 1 && r.bottom > moves.top + 1),
+      };
+    });
+    const at = `${width}×${height}`;
+    expect(seen.items, at).toBe(11); // the heading and ten categories
+    expect(seen.scrolls, `${at}: the counts scroll`).toBe(false);
+    expect(seen.covered, `${at}: the moves overlap the counts`).toBe(false);
+    expect(seen.right, `${at}: space on the right`).toBeGreaterThanOrEqual(20);
+    expect(seen.below, `${at}: space below`).toBeGreaterThanOrEqual(0);
+  }
+  // Still on the review, at the last phone size.
+  await expectBoardAlone(page, 'review');
+});
+
+test('on a phone, nothing touches the edges of the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startAsGuest(page);
+  for (const path of ['/', '/games', '/players', '/explore', '/openings', '/puzzles', '/climb', '/saved', '/settings', '/about', '/privacy', '/account']) {
+    await page.goto(path);
+    await expect(page.locator('main')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const problems = await page.evaluate(() => {
+      const found: string[] = [];
+      if (document.documentElement.scrollWidth > innerWidth) found.push(`the page is ${document.documentElement.scrollWidth}px wide`);
+      const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const el = node.parentElement!;
+        // The tabs may scroll sideways, and the board has its own letters and numbers.
+        if (!node.textContent!.trim() || el.closest('script, style, .tabs, .app-tabs, .board') || !el.checkVisibility()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        let { left, right } = range.getBoundingClientRect();
+        if (right <= left) continue;
+        // Text cut off with "…" ends where its box does.
+        for (let up: Element | null = el; up && up !== document.body; up = up.parentElement) {
+          if (getComputedStyle(up).overflowX === 'visible') continue;
+          const box = up.getBoundingClientRect();
+          [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+        }
+        if (left < 16 || right > innerWidth - 16) found.push(`“${node.textContent!.trim().slice(0, 40)}” from ${Math.round(left)} to ${Math.round(right)}`);
+      }
+      return found;
+    });
+    expect(problems, path).toEqual([]);
+  }
+});
+
+test('on a phone, the board has the full width to itself', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await startAsGuest(page);
+  for (const path of ['/explore', '/openings', '/puzzles']) {
+    await page.goto(path);
+    await expectBoardAlone(page, path);
+  }
+
+  // Openings: the list comes first, and picking an opening goes down to the board.
+  await page.goto('/openings');
+  const opening = page.getByRole('button', { name: /^Ruy Lopez/ }).first();
+  await expect(opening).toBeInViewport();
+  await expect(page.locator('.board')).not.toBeInViewport({ ratio: 1 });
+  await opening.click();
+  await expect(page.locator('.board')).toBeInViewport({ ratio: 1 });
+});

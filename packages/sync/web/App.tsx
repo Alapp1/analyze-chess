@@ -394,10 +394,29 @@ function ResetPassword() {
 
 // ---------- Security settings ----------
 
+/** Whether the account has a password here. One made with Google has none; `null` until known. */
+function useHasPassword(signedIn: boolean): { hasPassword: boolean | null; error: string | null } {
+  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    const failed = 'Couldn’t load your account. Reload the page and try again.';
+    authClient.listAccounts().then(
+      ({ data, error }) => {
+        if (error || !data) setError(errorText(error, failed));
+        else setHasPassword(data.some((a) => a.providerId === 'credential'));
+      },
+      () => setError(failed),
+    );
+  }, [signedIn]);
+  return { hasPassword, error };
+}
+
 function Account() {
   const session = authClient.useSession();
   const next = nextPage(new URLSearchParams(location.search).get('next'), location.origin);
   const goOn = !!session.data && !!next;
+  const { hasPassword, error } = useHasPassword(!!session.data && !goOn);
   useEffect(() => {
     if (goOn) location.replace(next!);
   }, [goOn, next]);
@@ -421,30 +440,29 @@ function Account() {
         </p>
       )}
       <Passkeys />
-      <TwoFactor enabled={!!user.twoFactorEnabled} />
-      <ChangePassword />
+      {error && <p className="error">{error}</p>}
+      {/* Two-factor only guards signing in with a password, so without one there's nothing to turn on. */}
+      {hasPassword !== null && (hasPassword || user.twoFactorEnabled) && <TwoFactor enabled={!!user.twoFactorEnabled} hasPassword={hasPassword} />}
+      {hasPassword === true && <ChangePassword />}
+      {hasPassword === false && (
+        <div className="section">
+          <h2>Password</h2>
+          <p className="muted">This account has no password, because you sign in with Google. To change your Google password, go to your Google account.</p>
+        </div>
+      )}
       <button className="link" onClick={() => void authClient.signOut().then(() => location.reload())}>
         Sign out of this browser
       </button>
-      <DeleteAccount email={user.email} />
+      <DeleteAccount email={user.email} hasPassword={hasPassword} />
     </Shell>
   );
 }
 
-function DeleteAccount({ email }: { email: string }) {
+function DeleteAccount({ email, hasPassword }: { email: string; hasPassword: boolean | null }) {
   const [open, setOpen] = useState(false);
-  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    void authClient.listAccounts().then(({ data, error }) => {
-      if (error || !data) setError(errorText(error, 'Couldn’t load your account. Reload the page and try again.'));
-      else setHasPassword(data.some((a) => a.providerId === 'credential'));
-    });
-  }, [open]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -528,7 +546,7 @@ function Passkeys() {
   );
 }
 
-function TwoFactor({ enabled }: { enabled: boolean }) {
+function TwoFactor({ enabled, hasPassword }: { enabled: boolean; hasPassword: boolean }) {
   const [password, setPassword] = useState('');
   const [setup, setSetup] = useState<{ totpURI: string; backupCodes: string[] } | null>(null);
   const [code, setCode] = useState('');
@@ -551,7 +569,7 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
   }
   async function disable(e: FormEvent) {
     e.preventDefault();
-    const { error } = await authClient.twoFactor.disable({ password });
+    const { error } = await authClient.twoFactor.disable(hasPassword ? { password } : {});
     if (error) return setError(errorText(error, 'Wrong password.'));
     location.reload();
   }
@@ -567,10 +585,11 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
           {setup && done && <BackupCodes codes={setup.backupCodes} />}
           {!done && (
             <form onSubmit={disable} className="row">
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" required />
+              {hasPassword && <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" required />}
               <button>Turn off</button>
             </form>
           )}
+          {error && <p className="error">{error}</p>}
         </>
       ) : setup ? (
         <form onSubmit={confirm}>
@@ -588,7 +607,7 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
         <form onSubmit={start}>
           <p className="muted">Ask for a code from an authenticator app when signing in with a password.</p>
           <div className="row">
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Confirm your password" autoComplete="current-password" />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Confirm your password" autoComplete="current-password" required />
             <button>Set up</button>
           </div>
           {error && <p className="error">{error}</p>}

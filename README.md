@@ -2,7 +2,7 @@
 
 <img src="packages/web/public/logo.svg" alt="" height="96">
 
-# Postgambit
+# Postblunder
 
 Reviews of your chess.com games and endless puzzles, powered by Stockfish.<br>Free, no ads, open source.
 
@@ -41,7 +41,16 @@ Use the website with or without an account, or [run it on your own computer](#ru
 
 The website runs a small Stockfish in your browser. The local app uses the full one on your computer, searches deeper, and analyzes your newest games in the background.
 
-Requires [Bun](https://bun.sh), [Stockfish](https://stockfishchess.org) and `zstd`.
+Requires [Bun](https://bun.sh), [Stockfish](https://stockfishchess.org) and `zstd`. On macOS (with [Homebrew](https://brew.sh)), Arch, Debian, Ubuntu and Fedora, the setup script finds what's missing, shows the commands that install it, and asks before running them:
+
+```sh
+./setup.sh             # --dry-run only shows what it would do
+bun run app            # http://localhost:4321
+```
+
+On Windows, run it inside [WSL](https://learn.microsoft.com/windows/wsl/install).
+
+### Or install by hand
 
 **macOS:**
 

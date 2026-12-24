@@ -8,7 +8,7 @@ if [ -z "$BUCKET_NAME" ]; then
     echo "No backup storage: relying on Fly's daily volume snapshots."
     exec bun packages/sync/src/main.ts
   fi
-  echo "No backup storage: run 'fly storage create', or set SNAPSHOTS_ONLY=1 (see DEPLOY.md)." >&2
+  echo "No backup storage: run 'fly storage create', or set SNAPSHOTS_ONLY=1 in fly.toml." >&2
   exit 1
 fi
 

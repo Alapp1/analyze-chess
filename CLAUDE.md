@@ -10,7 +10,11 @@ Never run git or gh commands that change state. The user does all commits, stagi
 
 ## Project
 
-- `scope.md` defines what we're building, and `PLAN.md` the implementation and test plan. Read both before starting work, and keep `PLAN.md` updated when decisions change.
+- Read the page in `docs/` that covers what you're changing, and update it if it's no longer true:
+  - `docs/architecture.md`: packages and their rules, the scheduler, sync, accounts, hosting
+  - `docs/analysis.md`: move labels, accuracy, search budgets, openings, puzzles
+  - `docs/decisions.md`: what was chosen and why. Add an entry for choices the code doesn't explain
+- Keep plans, status notes and to-do lists out of the repo. Private notes go in `.claude/`, which git ignores (deploy steps are in `.claude/deploy.md`).
 - Bun monorepo: `packages/core` (pure TypeScript), `packages/server` (the local app), `packages/web`, `packages/sync` (the hosted accounts and sync service).
 - `core` must have no Bun/Node APIs and no I/O. Engine, storage and game source go through the interfaces in `core/src/ports.ts`. `web` never imports `server`.
 - Commands:

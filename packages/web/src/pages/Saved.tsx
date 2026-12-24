@@ -43,7 +43,7 @@ export function Saved() {
         {items && items.length > 0 && (
           <>
             <input className="search" placeholder="Search saved…" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <button onClick={() => downloadText('postgambit-saved.pgn', savedItemsToPgn(shown!))} disabled={!shown?.length} title="Download these as one PGN file">
+            <button onClick={() => downloadText('postblunder-saved.pgn', savedItemsToPgn(shown!))} disabled={!shown?.length} title="Download these as one PGN file">
               {query.trim() ? `Export ${shown!.length}` : 'Export all'}
             </button>
           </>

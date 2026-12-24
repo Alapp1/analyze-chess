@@ -4,6 +4,7 @@ import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { createElement, useEffect, useMemo, useRef, useState } from 'react';
+import { moveSound, playSound } from '../sound.ts';
 import { isKnightJump, knightArrowPoints, LABEL_META, type Point } from '../viewmodel.ts';
 import { LabelGlyph } from './LabelGlyph.tsx';
 
@@ -109,6 +110,14 @@ export function Board({ fen, orientation, lastMove, label, arrows = [], onMove }
       movable: { color: canMove ? turn : undefined, dests },
     });
   }, [fen, orientation, lastFrom, lastTo, dests, turn, canMove]);
+
+  // Every new position reached by a move makes a sound; the first one shown, or a fresh board, doesn't.
+  const heard = useRef(fen);
+  useEffect(() => {
+    if (heard.current === fen) return;
+    if (lastTo) playSound(moveSound(heard.current, fen));
+    heard.current = fen;
+  }, [fen, lastTo]);
 
   useEffect(() => {
     const shapes: DrawShape[] = arrows

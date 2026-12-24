@@ -1,5 +1,5 @@
 import { INITIAL_FEN, normalizeSaved, pgnFileName, playLine, playSan, sameContent, type PlayedMove, type SavedItem, savedToPgn } from '@app/core';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Board, type Arrow } from '../components/Board.tsx';
 import { EngineLines } from '../components/EngineLines.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
@@ -159,6 +159,7 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
     }
   }
 
+  const boardCol = useRef<HTMLElement>(null);
   /** Loads a named line from the starting position, at move 0 so → steps through it. */
   const playOpening = useCallback((sans: string[]) => {
     const played = playSan(INITIAL_FEN, sans);
@@ -167,6 +168,10 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
     setMainFrom(null);
     setCursor(0); // start at the beginning: step through it with →
     setStatus(null);
+    // Where the page is one column (see .openings-grid in styles.css), the board is below the list: go down to it.
+    if (matchMedia('(max-width: 800px)').matches) {
+      boardCol.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
   }, []);
   const isOnBoard = useCallback((sans: string[]) => startFen === INITIAL_FEN && lineStartsWith(line, sans), [startFen, line]);
 
@@ -202,7 +207,7 @@ function Workbench({ item, onSaved, mode = item ? 'study' : 'explore' }: { item:
             <OpeningBrowser theory={theory} isActive={isOnBoard} onLoad={playOpening} />
           </aside>
         )}
-        <section className="board-col">
+        <section className="board-col" ref={boardCol}>
           <div className="board-row">
             <EvalBar win={whiteWin(live.evaluation)} text={evalBarText(live.evaluation)} title={evalText(live.evaluation)} orientation={orientation} />
             <Board fen={fen} orientation={orientation} lastMove={shown ? [shown.uci.slice(0, 2), shown.uci.slice(2, 4)] : undefined} arrows={arrows} onMove={onMove} />

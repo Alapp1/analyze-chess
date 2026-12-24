@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { WEBSITE } from '../mode.ts';
 import { navigate } from '../router.tsx';
 import { usePlayersService, useService } from '../service.ts';
+import { playSound, setSoundOn, soundOn } from '../sound.ts';
 import { currentTheme, setTheme, THEMES, type Theme } from '../theme.ts';
 import { withTransition } from '../transition.ts';
 import { profileRatings } from '../viewmodel.ts';
@@ -35,6 +36,7 @@ export function Setup({ settings, session, onSaved, onSession }: { settings: Set
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [theme, setThemeState] = useState(currentTheme);
+  const [sound, setSound] = useState(soundOn);
   /** Applies right away; Save is for the settings above it. */
   const chooseTheme = (t: Theme) => {
     setThemeState(t);
@@ -144,6 +146,20 @@ export function Setup({ settings, session, onSaved, onSession }: { settings: Set
               </label>
             ))}
           </fieldset>
+        )}
+        {!firstRun && (
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={sound}
+              onChange={(e) => {
+                setSound(e.target.checked);
+                setSoundOn(e.target.checked);
+                playSound('move'); // silent when just turned off
+              }}
+            />
+            Sounds for moves and puzzles
+          </label>
         )}
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>

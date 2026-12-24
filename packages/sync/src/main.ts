@@ -7,7 +7,7 @@
 //   PUZZLES_DB_PATH        puzzles, from `bun run web-puzzles` (default: .data/web-puzzles.db, else .data/puzzles.db)
 //   BETTER_AUTH_SECRET     required outside development: 32+ random characters
 //   RESEND_API_KEY         sends email with Resend; required outside development
-//   EMAIL_FROM             sender, e.g. "Postgambit <accounts@example.com>"; required outside development
+//   EMAIL_FROM             sender, e.g. "Postblunder <accounts@example.com>"; required outside development
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   enable Google sign-in
 //   SYNC_TRUSTED_ORIGINS   comma-separated extra origins allowed to call the auth API
 import { APP_NAME } from '@app/core';

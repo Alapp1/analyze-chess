@@ -10,7 +10,7 @@ const item = { startFen: START, moves: [] as string[], name: '', note: '', creat
 describe('savedToPgn', () => {
   test('a line from the starting position', () => {
     expect(savedToPgn({ ...item, name: 'Ruy Lopez', note: 'Aim for d4.', moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'] })).toBe(
-      `[Event "Ruy Lopez"]\n[Site "Postgambit"]\n[Date "2026.12.23"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n\n{ Aim for d4. } 1. e4 e5 2. Nf3 Nc6 3. Bb5 *\n`,
+      `[Event "Ruy Lopez"]\n[Site "Postblunder"]\n[Date "2026.12.23"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n\n{ Aim for d4. } 1. e4 e5 2. Nf3 Nc6 3. Bb5 *\n`,
     );
   });
 

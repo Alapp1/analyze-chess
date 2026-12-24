@@ -97,7 +97,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The puzzles are too big for the repository. For new ones, see "New puzzles" in DEPLOY.md.
+      # Too big for the repository. For new ones: `bun run web-puzzles`, compress with zstd, publish as
+      # a new release, and change the tag and checksum here.
       - name: Download the puzzles
         env:
           URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/puzzles-1/web-puzzles.db.zst
