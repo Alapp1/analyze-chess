@@ -17,7 +17,7 @@ export const CLIENT_IP_HEADER = 'x-client-ip';
 
 export interface AuthConfig {
   db: Database;
-  /** Public URL of the sync service, e.g. https://postgambit.fly.dev. */
+  /** Public URL of the sync service, e.g. https://postblunder.com. */
   baseURL: string;
   /** At least 32 random characters; signs sessions and encrypts 2FA secrets. */
   secret: string;

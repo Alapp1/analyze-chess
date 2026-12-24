@@ -12,6 +12,8 @@ export interface ServiceConfig {
   google: boolean;
   /** Email only reaches the person running the service, so nobody else can confirm an address. */
   emailTesting: boolean;
+  /** The site's current address, when this page was opened at an old one. */
+  moved?: string;
 }
 
 export async function getConfig(): Promise<ServiceConfig> {

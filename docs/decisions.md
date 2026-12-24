@@ -4,7 +4,7 @@ What was chosen and why, newest first. Add an entry when a choice would be hard 
 
 ## 2026-12-24
 
-- **Renamed from Postgambit to Postblunder.** The site stays at postgambit.fly.dev, and the source link on the old repository name, until the new domain and repository name exist. The Fly app can keep its old name: Fly can't rename one, and nobody sees it once there's a domain.
+- **Renamed from Postgambit to Postblunder.** The site is postblunder.com. The Fly app keeps its old name, because Fly can't rename one. Pages at postgambit.fly.dev lead to the new address, and its API still answers for local apps that haven't been updated.
 - **Phone layout.** The board has the full width to itself, with the eval bar lying above it. On Openings the list comes first, and picking an opening scrolls down to the board.
 - **Move counts never scroll.** They're rows beside the moves where all of them fit, otherwise a strip above. This depends on the space there, not on the window.
 - **Sounds are generated** with Web Audio (`web/src/sound.ts`), so there are no files to license.

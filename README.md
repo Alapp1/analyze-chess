@@ -6,9 +6,9 @@
 
 Reviews of your chess.com games and endless puzzles, powered by Stockfish.<br>Free, no ads, open source.
 
-**[Try it at postgambit.fly.dev](https://postgambit.fly.dev)** &nbsp;·&nbsp; [Run it yourself](#run-it-yourself)
+**[Try it at postblunder.com](https://postblunder.com)** &nbsp;·&nbsp; [Run it yourself](#run-it-yourself)
 
-[![CI](https://github.com/Alapp1/analyze-chess/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Alapp1/analyze-chess/actions/workflows/ci.yml)
+[![CI](https://github.com/Alapp1/postblunder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Alapp1/postblunder/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![Engine: Stockfish](https://img.shields.io/badge/engine-Stockfish-6f4324)](https://stockfishchess.org)
 

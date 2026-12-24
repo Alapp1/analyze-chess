@@ -224,3 +224,21 @@ test('guests are limited, renewed while they visit, and deleted once they stop',
   expect(store.count(id)).toBe(0);
   expect(guests.find(req)).toBeNull();
 });
+
+describe('old addresses', () => {
+  test('pages lead to the current one, and the API still answers', async () => {
+    const env = await setup();
+    const app = createApp(env.auth, env.store, undefined, { oldHosts: ['old.example'], website: async () => new Response('page') });
+    const open = (url: string, accept = 'text/html,*/*') => app(new Request(url, { headers: { accept } }));
+    const res = await open('http://old.example/game/1?ply=4');
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe(`${BASE}/game/1?ply=4`);
+    expect(await (await open('http://old.example/api/config')).json()).toMatchObject({ moved: BASE });
+    expect((await open('http://old.example/api/sync')).status).toBe(405);
+    expect(await (await open('http://old.example/assets/a.js', '*/*')).text()).toBe('page');
+    // The site's own address, and Fly's health check at an internal one, are left alone.
+    expect(await (await open(`${BASE}/`)).text()).toBe('page');
+    expect(await (await open(`${BASE}/api/config`)).json()).not.toHaveProperty('moved');
+    expect((await open('http://172.19.0.2/api/health')).status).toBe(200);
+  });
+});

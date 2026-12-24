@@ -93,7 +93,10 @@ const website = createWebsite({
   puzzles: puzzlesPath ? new PuzzleDb(openDb(puzzlesPath)) : null,
   web,
 });
-const app = createApp(auth, store, new AppAuth(db, auth), { google: !!google, emailTesting, website });
+// Other addresses that reach this server once it has its own domain.
+const { hostname } = new URL(baseURL);
+const oldHosts = [`www.${hostname}`, `${process.env.FLY_APP_NAME}.fly.dev`].filter((h) => h !== hostname);
+const app = createApp(auth, store, new AppAuth(db, auth), { google: !!google, emailTesting, oldHosts, website });
 
 // Behind Fly's proxy the client address is in Fly-Client-IP (set by Fly); otherwise it's the
 // connection's. Either way it replaces any client-supplied value, so rate limits can't be dodged.

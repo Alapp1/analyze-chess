@@ -1,5 +1,5 @@
 # The website, accounts and sync (packages/sync) on Fly.io. See docs/architecture.md.
-app = "postgambit" # must be unique on Fly; the address becomes https://<app>.fly.dev
+app = "postgambit" # Fly can't rename an app; <app>.fly.dev leads to the domain below
 primary_region = "iad" # `fly platform regions` lists the others
 
 # Time for the last changes to reach the backup when the machine stops.
@@ -11,14 +11,15 @@ dockerfile = "packages/sync/Dockerfile"
 
 [env]
 PORT = "8080"
+SYNC_BASE_URL = "https://postblunder.com" # passkeys and Google sign-in depend on it
 SYNC_DB_PATH = "/data/sync.db"
 CACHE_DB_PATH = "/data/cache.db" # downloaded games, at most 1.5 GB; not backed up
 PUZZLES_DB_PATH = "/app/puzzles.db" # part of the image
 # Run without continuous backups (Fly's free plan has no storage for them). They start by themselves
 # after `fly storage create`; then remove this line, so losing the storage can't go unnoticed.
 SNAPSHOTS_ONLY = "1"
-# Resend's test sender: only reaches the Resend account's own address. Replace once there's a domain.
-EMAIL_FROM = "Postblunder <onboarding@resend.dev>"
+# The domain is verified with Resend.
+EMAIL_FROM = "Postblunder <accounts@postblunder.com>"
 
 # SQLite lives on one volume, so this runs as exactly one machine.
 [mounts]
