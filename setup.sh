@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sets up Postgambit on this computer: finds out what's missing, shows the commands that install
+# Sets up Postblunder on this computer: finds out what's missing, shows the commands that install
 # it, and runs them only after you agree.
 #
 #   ./setup.sh             ask before each step

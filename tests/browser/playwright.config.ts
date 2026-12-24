@@ -11,7 +11,7 @@ const PORT = 4499;
 const external = process.env.BASE_URL;
 
 function ownServer() {
-  const dir = mkdtempSync(join(tmpdir(), 'postgambit-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'postblunder-test-'));
   return {
     // Without .env, so a test can never use the real email or Google keys.
     command: 'bun --no-env-file tests/browser/make-puzzles.ts "$PUZZLES_DB_PATH" && bun --no-env-file packages/sync/src/main.ts',

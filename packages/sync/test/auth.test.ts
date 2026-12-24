@@ -37,7 +37,7 @@ describe('email and password', () => {
     expect(Object.keys(again.body.user).sort()).toEqual(Object.keys(first.body.user).sort());
     expect(env.mailer.sent).toHaveLength(2);
     const mail = env.mailer.sent[1]!;
-    expect(mail).toMatchObject({ to: 'me@example.com', subject: 'You already have a Postgambit account' });
+    expect(mail).toMatchObject({ to: 'me@example.com', subject: 'You already have a Postblunder account' });
     // Its link must not confirm the address: whoever signed up first may be someone else.
     expect(env.mailer.lastLink('me@example.com')).toBe(`${BASE}/account`);
     // The second password doesn't replace the first.
@@ -121,7 +121,7 @@ describe('passkeys', () => {
     const { token } = await signedUp(env);
     const res = await env.client().call('/api/auth/passkey/generate-register-options', { token });
     expect(res.status).toBe(200);
-    expect(res.body.rp).toMatchObject({ id: 'localhost', name: 'Postgambit' });
+    expect(res.body.rp).toMatchObject({ id: 'localhost', name: 'Postblunder' });
     expect(res.body.challenge).toBeTruthy();
   });
 

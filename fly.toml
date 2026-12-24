@@ -18,7 +18,7 @@ PUZZLES_DB_PATH = "/app/puzzles.db" # part of the image
 # after `fly storage create`; then remove this line, so losing the storage can't go unnoticed.
 SNAPSHOTS_ONLY = "1"
 # Resend's test sender: only reaches the Resend account's own address. Replace once there's a domain.
-EMAIL_FROM = "Postgambit <onboarding@resend.dev>"
+EMAIL_FROM = "Postblunder <onboarding@resend.dev>"
 
 # SQLite lives on one volume, so this runs as exactly one machine.
 [mounts]

@@ -2,7 +2,7 @@
 
 <img src="packages/web/public/logo.svg" alt="" height="96">
 
-# Postgambit
+# Postblunder
 
 Reviews of your chess.com games and endless puzzles, powered by Stockfish.<br>Free, no ads, open source.
 
