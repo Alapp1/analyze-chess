@@ -92,7 +92,7 @@ jobs:
     timeout-minutes: 20
     environment: # holds FLY_API_TOKEN; only main can use it
       name: production
-      url: https://postgambit.fly.dev
+      url: https://postblunder.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,7 +114,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       - name: Check the live site
         env:
-          SITE: https://postgambit.fly.dev
+          SITE: https://postblunder.com
         run: |
           get() { curl -sS --fail --retry 5 --retry-delay 3 --retry-all-errors "$SITE$1"; }
           get /api/health | grep '"ok":true'

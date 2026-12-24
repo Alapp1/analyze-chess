@@ -57,14 +57,17 @@ Built on [Better Auth](https://better-auth.com), in our own SQLite database (`sy
 
 **Signing in from the local app** happens on the website, because passkeys only work there. The app opens `/app-login` with a PKCE challenge. The site sends back a code that works once, for two minutes, and the local server swaps it for its own 90-day session. Only addresses on the same computer are accepted.
 
-**Setting up Google sign-in:** in the Google Cloud console, create an OAuth client of type "Web application" with the redirect address `http://localhost:4400/api/auth/callback/google` (and the same path on the live site). Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
+**Setting up Google sign-in:** in the Google Cloud console, create an OAuth client of type "Web application" with the redirect address `http://localhost:4400/api/auth/callback/google` (and `https://postblunder.com/api/auth/callback/google` for the live site). Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
 
 ## Hosting
 
-The website is one Fly.io machine with SQLite on a volume. It stops when nobody is using it and starts on the next request. The settings are in `fly.toml` and `packages/sync/Dockerfile`, and the environment variables are listed at the top of `packages/sync/src/main.ts`.
+The website, https://postblunder.com, is one Fly.io machine with SQLite on a volume. It stops when nobody is using it and starts on the next request. The settings are in `fly.toml` and `packages/sync/Dockerfile`, and the environment variables are listed at the top of `packages/sync/src/main.ts`.
 
 Merging to `main` deploys once both checks pass (`.github/workflows/ci.yml`), then checks that the live site answers.
 
+- **Address:** the domain's DNS is at Cloudflare, set to "DNS only" so Fly can handle the certificate. The Fly app is still called `postgambit`, the project's old name. Pages at postgambit.fly.dev and www.postblunder.com lead to the main address (`oldHosts` in `sync/src/main.ts`), and `SYNC_BASE_URL` in `fly.toml` sets that address.
+- **Email:** sent with Resend from `accounts@postblunder.com`.
+- **Trying changes first:** there's no staging server. `bun run sync` runs the website locally with its own database, and every pull request tests the real server image in a browser.
 - **Backups:** Fly's daily volume snapshots, kept for 7 days. Litestream is set up for continuous backups but needs storage, so `SNAPSHOTS_ONLY` turns it off for now. The privacy policy says how long backups last, so change both together.
 - **Puzzles:** the website has about 507,000 of the 6.2 million, picked by `bun run web-puzzles` and built into the image from a GitHub release.
 - **Limits:** 300 requests at once and then 5 a second per address, and 20 new guests an hour per address. Requests to Chess.com and Lichess go through one shared queue.

@@ -6,10 +6,14 @@
 //   POST /api/sync     ← SyncRequest → SyncResponse   (signed in)
 //   POST /api/app-auth/code   ← { redirect_uri, code_challenge }  → { code }   (signed in, same origin)
 //   POST /api/app-auth/token  ← { code, code_verifier, redirect_uri } → { token, user }
-//   GET  /api/config   → { google, emailTesting }   (which sign-in buttons the pages show, and
-//                      whether email only reaches the person running the service)
+//   GET  /api/config   → { google, emailTesting, moved? }   (which sign-in buttons the pages show,
+//                      whether email only reaches the person running the service, and the site's
+//                      address when asked at an old one)
 //   GET  /api/health   → { ok: true }
 //   anything else      → the website (website.ts)
+//
+// Pages opened at an old address lead to the same page at the current one. The API still answers
+// there, for local apps that don't know the new address yet.
 import { parseSyncRequest, SyncValidationError } from '@app/core';
 import { AppAuthError, type AppAuth } from './app-auth.ts';
 import type { Auth } from './auth.ts';
@@ -21,14 +25,15 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 /** Bodies above this are refused before parsing (500 changes × 32 KB fits comfortably). */
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
 
-export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, options: { google?: boolean; emailTesting?: boolean; website?: (req: Request) => Promise<Response> } = {}) {
+export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, options: { google?: boolean; emailTesting?: boolean; oldHosts?: string[]; website?: (req: Request) => Promise<Response> } = {}) {
   const publicOrigin = new URL(auth.options.baseURL).origin;
   return async function fetch(req: Request): Promise<Response> {
-    const path = new URL(req.url).pathname;
+    const { pathname: path, search, hostname } = new URL(req.url);
+    const moved = !!options.oldHosts?.includes(hostname);
     try {
       if (path.startsWith('/api/auth/')) return await auth.handler(req);
       if (path === '/api/health') return json({ ok: true });
-      if (path === '/api/config') return json({ google: !!options.google, emailTesting: !!options.emailTesting });
+      if (path === '/api/config') return json({ google: !!options.google, emailTesting: !!options.emailTesting, ...(moved && { moved: publicOrigin }) });
       if (appAuth && path === '/api/app-auth/code' && req.method === 'POST') {
         // Cookie-authenticated: only the service's own pages may ask (blocks cross-site requests).
         // Compared with the public address: behind Fly's proxy, req.url says http.
@@ -49,6 +54,9 @@ export function createApp(auth: Auth, store: SyncStore, appAuth?: AppAuth, optio
         if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'request too large' }, 413);
         const body = await req.json().catch(() => null);
         return json(store.sync(session.user.id, parseSyncRequest(body)));
+      }
+      if (moved && !path.startsWith('/api/') && req.headers.get('accept')?.includes('text/html')) {
+        return new Response(null, { status: 307, headers: { Location: publicOrigin + path + search } });
       }
       return options.website ? await options.website(req) : json({ error: 'not found' }, 404);
     } catch (err) {

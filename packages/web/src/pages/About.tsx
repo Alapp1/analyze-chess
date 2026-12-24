@@ -70,9 +70,9 @@ export function About({ nav = true }: { nav?: boolean }) {
         <section>
           <h2>Methodology</h2>
           <p>
-            Win probability and accuracy are calculated using
-            the <External href="https://lichess.org/page/accuracy">method published by Lichess</External>. Results may differ from
-            those shown by other services.
+            Win probability is calculated using
+            the <External href="https://lichess.org/page/accuracy">method published by Lichess</External>. Accuracy is based on the
+            same method, adjusted to be closer to the accuracy Chess.com shows. Results may differ from those shown by other services.
           </p>
         </section>
         <section>

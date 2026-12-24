@@ -2,7 +2,7 @@
 export const APP_NAME = 'postblunder';
 export const APP_TITLE = 'Postblunder';
 /** Public source code, linked from the About screen as the GPL requires. */
-export const SOURCE_URL = 'https://github.com/Alapp1/postgambit';
+export const SOURCE_URL = 'https://github.com/Alapp1/postblunder';
 
 /** The app's tabs, also shown by the account pages' header. Section ids stay when a label changes. */
 export const APP_TABS = [
