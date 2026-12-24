@@ -4,6 +4,7 @@ What was chosen and why, newest first. Add an entry when a choice would be hard 
 
 ## 2026-12-24
 
+- **The website opens on signing in**, with creating an account one tab away and a way to continue without one. It used to ask which of the three first. The local app still asks, because it works offline and signing in leaves for the website.
 - **Renamed from Postgambit to Postblunder.** The site is postblunder.com. The Fly app keeps its old name, because Fly can't rename one. Pages at postgambit.fly.dev lead to the new address, and its API still answers for local apps that haven't been updated.
 - **Phone layout.** The board has the full width to itself, with the eval bar lying above it. On Openings the list comes first, and picking an opening scrolls down to the board.
 - **Move counts never scroll.** They're rows beside the moves where all of them fit, otherwise a strip above. This depends on the space there, not on the window.

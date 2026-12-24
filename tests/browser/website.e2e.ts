@@ -314,6 +314,20 @@ async function expectBoardAlone(page: Page, where: string) {
   expect(seen.right, `${where}: right of the board (${seen.sizes})`).toBeLessThanOrEqual(20);
 }
 
+test('a first visit opens on signing in, and leads back to the page that was asked for', async ({ page }) => {
+  await page.goto('/explore');
+  await expect(page.getByRole('heading', { name: 'Postblunder' })).toBeVisible();
+  await expect(page.getByPlaceholder('Password', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByPlaceholder('Name (optional)')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue without an account' }).click();
+  await expect(page).toHaveURL(/\/explore$/);
+  await expect(page.getByRole('heading', { name: /username/i })).toBeVisible();
+  // Known from now on: no sign-in page the next time.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /username/i })).toBeVisible();
+});
+
 test('only accounts with a password are offered to change it', async ({ browser }) => {
   const [page] = await signedInBrowsers(browser, 1);
   await page!.goto('/account');
