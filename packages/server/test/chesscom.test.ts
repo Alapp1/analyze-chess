@@ -1,6 +1,6 @@
 import { APP_NAME } from '@app/core';
 import { describe, expect, test } from 'bun:test';
-import { ChessComError, ChessComSource, FRESH_MS, monthMayChange, toProfile, toSummary } from '../src/chesscom.ts';
+import { ChessComError, ChessComSource, FRESH_MS, LATEST_FRESH_MS, monthMayChange, toProfile, toSummary } from '../src/chesscom.ts';
 import { HttpCache, openDb } from '../src/db.ts';
 import { ARCHIVES, ccGame, fakeFetch, MONTH } from './fixtures.ts';
 
@@ -85,6 +85,35 @@ describe('ChessComSource.recentGames', () => {
       const later = source(twoMonths(), DEC_15 + FRESH_MS + 1, cache);
       await later.src.recentGames('me', 3);
       expect(later.requests.map((r) => r.url)).toEqual([ARCHIVES('me'), MONTH('me', 2026, 12)]);
+    });
+
+    test('someone waiting for a new game gets it sooner, and an unchanged month isn’t downloaded again', async () => {
+      const cache = new HttpCache(openDb(':memory:'));
+      const month = MONTH('me', 2026, 12);
+      const at = (now: number, answer: () => Response) => source({ ...twoMonths(), [month]: answer() }, now, cache);
+      await at(DEC_15, () => Response.json({ games: [ccGame({ end: t(10) })] }, { headers: { ETag: 'W/"1"' } })).src.recentGames('me', 1, true);
+
+      const later = DEC_15 + LATEST_FRESH_MS + 1;
+      const others = at(later, () => new Response(null, { status: 304 }));
+      await others.src.recentGames('me', 1);
+      expect(others.requests).toHaveLength(0); // no hurry: still fresh enough
+
+      const same = at(later, () => new Response(null, { status: 304 }));
+      expect(await same.src.recentGames('me', 1, true)).toHaveLength(1);
+      expect(same.requests.map((r) => [r.url, r.headers['if-none-match']])).toEqual([[month, 'W/"1"']]);
+      await same.src.recentGames('me', 1, true);
+      expect(same.requests).toHaveLength(1); // the answer counts as a new check
+
+      const played = at(later + LATEST_FRESH_MS + 1, () => Response.json({ games: [ccGame({ end: t(10) }), ccGame({ end: t(14) })] }));
+      expect((await played.src.recentGames('me', 1, true))[0]!.endTime).toBe(t(14) * 1000);
+    });
+
+    test('a cache database from before versions were kept still works', () => {
+      const db = openDb(':memory:');
+      db.run('CREATE TABLE http_cache (url TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at INTEGER NOT NULL)');
+      db.run(`INSERT INTO http_cache VALUES ('a', '1', 5)`);
+      expect(new HttpCache(db).get('a')).toEqual({ json: 1, fetchedAt: 5, etag: null });
+      expect(new HttpCache(db).get('a')?.json).toBe(1);
     });
 
     test('falls back to cached data when chess.com is unreachable', async () => {

@@ -7,3 +7,5 @@ node_modules/
 packages/web/dist/
 test-results/
 .claude/
+ios/build/
+xcuserdata/

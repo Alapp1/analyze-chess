@@ -5,6 +5,8 @@ import type { HttpCache } from './db.ts';
 const BASE = 'https://api.chess.com/pub';
 /** How long the archive list and the current month stay fresh. Finished months are cached forever. */
 export const FRESH_MS = 5 * 60 * 1000;
+/** The same for the current month of someone waiting for a new game. Chess.com's own copy can be half an hour old on top. */
+export const LATEST_FRESH_MS = 20 * 1000;
 /** Max monthly archives to fetch when looking for enough recent games. */
 const MAX_MONTHS = 6;
 
@@ -119,28 +121,28 @@ export class ChessComSource implements GameSource, PlayerSource {
     this.sleep = opts.sleep ?? Bun.sleep;
   }
 
-  private async getJson<T>(url: string, mayChange: boolean): Promise<T> {
+  private async getJson<T>(url: string, maxAge: number): Promise<T> {
     const cached = this.opts.cache?.get(url);
-    if (cached && (!mayChange || this.now() - cached.fetchedAt < FRESH_MS)) return cached.json as T;
+    if (cached && this.now() - cached.fetchedAt < maxAge) return cached.json as T;
     if (this.waiting >= (this.opts.maxWaiting ?? Infinity)) {
       if (cached) return cached.json as T;
       throw new ChessComError('Lots of people are loading games right now. Try again in a moment.', 503);
     }
     this.waiting++;
-    const run = this.queue.then(() => this.fetchJson<T>(url, mayChange)).finally(() => this.waiting--);
+    const run = this.queue.then(() => this.fetchJson<T>(url, maxAge)).finally(() => this.waiting--);
     this.queue = run.catch(() => undefined);
     return run;
   }
 
-  private async fetchJson<T>(url: string, mayChange: boolean): Promise<T> {
+  private async fetchJson<T>(url: string, maxAge: number): Promise<T> {
     // Another queued request may have fetched this URL while we waited.
     const cached = this.opts.cache?.get(url);
-    if (cached && (!mayChange || this.now() - cached.fetchedAt < FRESH_MS)) return cached.json as T;
+    if (cached && this.now() - cached.fetchedAt < maxAge) return cached.json as T;
 
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
-        res = await this.fetchFn(url, { headers: { 'User-Agent': this.opts.userAgent ?? `${APP_NAME} (local app)`, Accept: 'application/json' } });
+        res = await this.fetchFn(url, { headers: { 'User-Agent': this.opts.userAgent ?? `${APP_NAME} (local app)`, Accept: 'application/json', ...(cached?.etag && { 'If-None-Match': cached.etag }) } });
       } catch (err) {
         // Offline: fall back to stale data if we have any.
         if (cached) return cached.json as T;
@@ -151,13 +153,17 @@ export class ChessComSource implements GameSource, PlayerSource {
         await this.sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * (attempt + 1));
         continue;
       }
+      if (res.status === 304 && cached) {
+        this.opts.cache?.confirm(url, this.now());
+        return cached.json as T;
+      }
       if (res.status === 404) throw new ChessComError('chess.com user not found', 404);
       if (!res.ok) {
         if (cached) return cached.json as T;
         throw new ChessComError(`chess.com returned ${res.status}`, 502);
       }
       const json = (await res.json()) as T;
-      this.opts.cache?.put(url, json, this.now());
+      this.opts.cache?.put(url, json, this.now(), res.headers.get('ETag'));
       return json;
     }
   }
@@ -167,10 +173,10 @@ export class ChessComSource implements GameSource, PlayerSource {
   }
 
   async profile(username: string): Promise<PlayerProfile> {
-    const profile = await this.getJson<ChessComProfile>(this.playerUrl(username), true);
+    const profile = await this.getJson<ChessComProfile>(this.playerUrl(username), FRESH_MS);
     let stats: ChessComStats = {};
     try {
-      stats = await this.getJson<ChessComStats>(`${this.playerUrl(username)}/stats`, true);
+      stats = await this.getJson<ChessComStats>(`${this.playerUrl(username)}/stats`, FRESH_MS);
     } catch (err) {
       if (!(err instanceof ChessComError)) throw err; // ratings are optional
     }
@@ -182,12 +188,12 @@ export class ChessComSource implements GameSource, PlayerSource {
   }
 
   private async archiveUrls(username: string): Promise<string[]> {
-    const { archives } = await this.getJson<{ archives: string[] }>(this.archivesUrl(username), true);
+    const { archives } = await this.getJson<{ archives: string[] }>(this.archivesUrl(username), FRESH_MS);
     return archives;
   }
 
-  private async gamesAt(url: string): Promise<GameSummary[]> {
-    const month = await this.getJson<{ games: ChessComGame[] }>(url, monthMayChange(url, this.now()));
+  private async gamesAt(url: string, fresh = FRESH_MS): Promise<GameSummary[]> {
+    const month = await this.getJson<{ games: ChessComGame[] }>(url, monthMayChange(url, this.now()) ? fresh : Infinity);
     return month.games.flatMap((g) => toSummary(g) ?? []).sort((a, b) => b.endTime - a.endTime);
   }
 
@@ -207,11 +213,11 @@ export class ChessComSource implements GameSource, PlayerSource {
     return this.gamesAt(url);
   }
 
-  async recentGames(username: string, minGames: number): Promise<GameSummary[]> {
+  async recentGames(username: string, minGames: number, latest = false): Promise<GameSummary[]> {
     const archives = await this.archiveUrls(username);
     const games: GameSummary[] = [];
     for (const url of archives.slice().reverse().slice(0, MAX_MONTHS)) {
-      games.push(...(await this.gamesAt(url)));
+      games.push(...(await this.gamesAt(url, latest ? LATEST_FRESH_MS : FRESH_MS)));
       if (games.length >= minGames) break;
     }
     return games.sort((a, b) => b.endTime - a.endTime);

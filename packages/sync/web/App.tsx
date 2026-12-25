@@ -296,6 +296,7 @@ function AppLogin() {
   const redirect = params.get('redirect_uri') ?? '';
   const challenge = params.get('code_challenge') ?? '';
   const state = params.get('state') ?? '';
+  const device = redirect.startsWith('postblunder:') ? 'iPhone' : 'computer';
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -332,14 +333,14 @@ function AppLogin() {
   if (!session.data) {
     return (
       <Shell title="Sign in to sync">
-        <AuthForms intro={<p className="muted">Then you’ll connect {APP_TITLE} on your computer to this account.</p>} />
+        <AuthForms intro={<p className="muted">Then you’ll connect {APP_TITLE} on your {device} to this account.</p>} />
       </Shell>
     );
   }
   return (
     <Shell title={`Connect ${APP_TITLE}?`}>
       <p>
-        The {APP_TITLE} app on this computer will sync puzzles, saved lines, follows and settings with <strong>{session.data.user.email}</strong>.
+        The {APP_TITLE} app on this {device} will sync puzzles, saved lines, follows and settings with <strong>{session.data.user.email}</strong>.
       </p>
       {error && <p className="error">{error}</p>}
       <div className="row">

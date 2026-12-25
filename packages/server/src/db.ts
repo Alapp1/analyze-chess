@@ -362,24 +362,34 @@ export class GameSummaries {
 export interface HttpCacheEntry {
   json: unknown;
   fetchedAt: number;
+  /** The source's name for this version, to ask whether it has changed. */
+  etag: string | null;
 }
 
 /** Cached JSON responses by URL (chess.com API). */
 export class HttpCache {
   constructor(private db: Database) {
     db.run('CREATE TABLE IF NOT EXISTS http_cache (url TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at INTEGER NOT NULL)');
+    // Databases from before December 2026 don't have it.
+    if (!db.query<{ name: string }, []>('PRAGMA table_info(http_cache)').all().some((c) => c.name === 'etag')) db.run('ALTER TABLE http_cache ADD COLUMN etag TEXT');
   }
 
   get(url: string): HttpCacheEntry | null {
     const row = this.db
-      .query<{ json: string; fetched_at: number }, [string]>('SELECT json, fetched_at FROM http_cache WHERE url = ?')
+      .query<{ json: string; fetched_at: number; etag: string | null }, [string]>('SELECT json, fetched_at, etag FROM http_cache WHERE url = ?')
       .get(url);
-    return row ? { json: JSON.parse(row.json), fetchedAt: row.fetched_at } : null;
+    return row ? { json: JSON.parse(row.json), fetchedAt: row.fetched_at, etag: row.etag } : null;
   }
 
-  put(url: string, json: unknown, fetchedAt: number): void {
-    this.db.query('INSERT OR REPLACE INTO http_cache (url, json, fetched_at) VALUES (?, ?, ?)').run(url, JSON.stringify(json), fetchedAt);
+  put(url: string, json: unknown, fetchedAt: number, etag: string | null = null): void {
+    this.db.query('INSERT OR REPLACE INTO http_cache (url, json, fetched_at, etag) VALUES (?, ?, ?, ?)').run(url, JSON.stringify(json), fetchedAt, etag);
   }
+
+  /** What's stored was still current at `fetchedAt`. */
+  confirm(url: string, fetchedAt: number): void {
+    this.db.query('UPDATE http_cache SET fetched_at = ? WHERE url = ?').run(fetchedAt, url);
+  }
+
   /**
    * Keeps the cache database under `maxBytes`: drops the entries fetched longest ago, and the game
    * summaries written longest ago with them (each rewrite gives a row a new, higher rowid).
